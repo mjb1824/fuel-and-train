@@ -11,7 +11,7 @@ const KEY="fueltrain-v1";
 /* ---------- storage ---------- */
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}
-S=Object.assign({log:[],works:{},days:{},body:{},foods:[],shop:{},recent:[],backupAt:null},S||{});
+S=Object.assign({log:[],works:{},days:{},body:{},foods:[],shop:{},recent:[],barcodes:{},backupAt:null},S||{});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -95,12 +95,14 @@ function addSheet(meal){
   function body(){
     const B=$("aBody");
     if(mode==="food"){
-      B.innerHTML=`<input id="aQ" placeholder="Search foods" autocomplete="off" style="margin-top:10px"><div class="results" id="aRes"></div><div class="grid2"><input id="aAmt" type="number" step="any" inputmode="decimal" placeholder="Amount"><span id="aUnit" class="note" style="align-self:center;margin:0">pick a food</span></div><div class="preview" id="aPrev">Pick a food and an amount.</div><button class="pri" id="aGo" style="width:100%">Add</button>`;
+      B.innerHTML=`<div style="display:flex;gap:8px;margin-top:10px"><input id="aQ" placeholder="Search foods" autocomplete="off"><button class="pri" id="aScan" style="flex:none">Scan</button></div><div class="results" id="aRes"></div><div class="grid2"><input id="aAmt" type="number" step="any" inputmode="decimal" placeholder="Amount"><span id="aUnit" class="note" style="align-self:center;margin:0">pick a food</span></div><div class="preview" id="aPrev">Pick a food and an amount.</div><button class="pri" id="aGo" style="width:100%">Add</button>`;
       const list=()=>{const q=$("aQ").value.trim().toLowerCase();const fs=allFoods();const rec=S.recent.map(id=>fs.find(f=>f.id===id)).filter(Boolean);
         const pool=q?fs.filter(f=>f.name.toLowerCase().includes(q)):[...rec,...fs.filter(f=>!rec.includes(f))];
         $("aRes").innerHTML=pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||'<p class="note" style="padding:8px">No match. Add it in More → My foods.</p>';
         $("aRes").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{sel=fs.find(f=>f.id===b.dataset.f);$("aUnit").textContent=sel.unit==="g"?(sel.id==="milk-lf"?"ml":"grams"):esc(sel.serving)+"(s)";if(!$("aAmt").value)$("aAmt").value=sel.unit==="g"?100:1;list();prev();$("aAmt").focus()})};
       const prev=()=>{const q=+$("aAmt").value;if(!sel||!q){$("aPrev").textContent="Pick a food and an amount.";return}const m=macrosOf(sel,q);$("aPrev").innerHTML=`<b>${r0(m.kcal)} kcal</b> · P ${r1(m.p)} g · C ${r1(m.c)} g · F ${r1(m.f)} g · Fiber ${r1(m.fib)} g`};
+      const pick=(f,amt)=>{sel=f;$("aUnit").textContent=f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"(s)";$("aAmt").value=amt||(f.unit==="g"?(f.servingG||100):1);$("aQ").value=f.name;list();prev()};
+      $("aScan").onclick=()=>scanFlow(f=>{pick(f);$("aAmt").focus()});
       $("aQ").oninput=list;$("aAmt").oninput=prev;list();
       $("aGo").onclick=()=>{const q=+$("aAmt").value;if(!sel||!q)return toast("Pick a food and amount");
         S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:sel.name,foodId:sel.id,qty:q,qtyTxt:qtyText(sel,q),src:sel.src==="label"?"label":"est",ts:Date.now(),...macrosOf(sel,q)});
@@ -137,6 +139,79 @@ function train(){
 }
 $("extraGo").onclick=()=>{const k=$("extraK").value;if(!k)return;S.works[D()+"_"+k]={date:D(),kind:k,done:true,minutes:30,ts:Date.now()};save();render()};
 $("saveBody").onclick=()=>{const s=$("steps").value,w=$("weight").value;if(s!=="")S.days[D()]={...(S.days[D()]||{}),steps:+s};if(w!=="")S.body[D()]=+w;save();toast("Saved");render()};
+
+/* ---------- barcode scanner ---------- */
+let zxingLoad=null;
+const loadZXing=()=>zxingLoad||(zxingLoad=new Promise((ok,no)=>{const s=document.createElement("script");s.src="vendor/zxing.min.js";s.onload=()=>ok(window.ZXing);s.onerror=()=>{zxingLoad=null;no(new Error("load"))};document.head.appendChild(s)}));
+const validCode=c=>/^\d{8}$|^\d{12,14}$/.test(c);
+function overlay(html){const host=document.createElement("div");host.innerHTML=html;document.body.appendChild(host);return host}
+function dropOverlay(host){if(host&&host.parentNode)host.parentNode.removeChild(host)}
+function scanFlow(onFood){
+  const host=overlay(`<div class="sheet" style="z-index:30"><div><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Scan a barcode</h2><button class="x" id="scX" aria-label="Close">×</button></div>
+  <div style="position:relative;margin-top:10px;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:4/3"><video id="scV" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><div style="position:absolute;left:10%;right:10%;top:38%;height:24%;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35)"></div></div>
+  <p class="note" id="scMsg">Point the camera at the barcode and hold steady.</p>
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="scCode" inputmode="numeric" placeholder="Or type the numbers under the barcode"><button id="scGo">Look up</button></div></div></div>`);
+  let stream=null,reader=null,done=false,timer=null;
+  const stop=()=>{done=true;clearTimeout(timer);try{reader&&reader.reset()}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null};
+  const close=()=>{stop();dropOverlay(host)};
+  host.querySelector("#scX").onclick=close;
+  const got=code=>{if(done)return;stop();if(navigator.vibrate)navigator.vibrate(60);dropOverlay(host);resolveCode(code,onFood)};
+  host.querySelector("#scGo").onclick=()=>{const c=host.querySelector("#scCode").value.replace(/\D/g,"");if(!validCode(c))return toast("Enter the 8 or 13 digits");got(c)};
+  const msg=t=>{const m=host.querySelector("#scMsg");if(m)m.textContent=t};
+  const video=host.querySelector("#scV");
+  (async()=>{
+    try{
+      if("BarcodeDetector" in window){
+        const det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e"]});
+        stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+        if(done){stop();return}video.srcObject=stream;await video.play();
+        const tick=async()=>{if(done)return;try{const r=await det.detect(video);const c=r.map(x=>x.rawValue).find(validCode);if(c)return got(c)}catch(e){}timer=setTimeout(tick,200)};tick();
+      }else{
+        const Z=await loadZXing();if(done)return;
+        const hints=new Map();hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E]);
+        reader=new Z.BrowserMultiFormatReader(hints,250);
+        await reader.decodeFromConstraints({video:{facingMode:"environment"},audio:false},video,(res)=>{if(res&&validCode(res.getText()))got(res.getText())});
+        stream=video.srcObject;
+      }
+    }catch(e){msg(e&&e.name==="NotAllowedError"?"Camera access was blocked. Allow it in Settings → Safari → Camera, or type the numbers below.":"The camera could not start here. Type the numbers under the barcode instead.")}
+  })();
+}
+async function resolveCode(code,onFood){
+  const fs=allFoods(),known=S.barcodes[code]&&fs.find(f=>f.id===S.barcodes[code]);
+  if(known){toast(known.name);onFood(known);return}
+  toast("Looking up "+code+"…");
+  let p=null,status="none";
+  try{
+    const r=await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,product_name_en,product_name_he,brands,nutriments,serving_size,serving_quantity",{headers:{Accept:"application/json"}});
+    if(r.ok){const j=await r.json();if(j&&j.status===1&&j.product){p=j.product;status="found"}else status="missing"}else status=r.status===404?"missing":"error";
+  }catch(e){status="offline"}
+  productSheet(code,p,status,onFood);
+}
+function productSheet(code,p,status,onFood){
+  const n=p&&p.nutriments||{},num=v=>v===undefined||v===null||v===""||isNaN(+v)?"":r1(+v);
+  let kcal=n["energy-kcal_100g"];if(kcal==null&&n["energy-kj_100g"]!=null)kcal=n["energy-kj_100g"]/4.184;if(kcal==null&&n["energy_100g"]!=null)kcal=n["energy_100g"]/4.184;
+  const name=p?[p.brands&&String(p.brands).split(",")[0].trim(),p.product_name_en||p.product_name||p.product_name_he].filter(Boolean).join(" "):"";
+  const sq=p&&+p.serving_quantity>0?r0(+p.serving_quantity):"";
+  const note={found:"Found in Open Food Facts, a free community food database. Compare the numbers with the label before saving.",missing:"Not in the food database yet. Enter the values per 100 g from the label; next time this barcode is instant.",offline:"No connection. Enter the values from the label, or link it to one of your foods.",error:"The food database did not answer. Enter the values from the label."}[status];
+  const host=overlay(`<div class="sheet" style="z-index:30"><div><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">${status==="found"?"Check and save":"New product"}</h2><button class="x" id="pX" aria-label="Close">×</button></div>
+  <p class="note">Barcode ${esc(code)}. ${note}</p>
+  <label style="font-size:13px;display:block;margin-top:8px">Same as one of my foods?<select id="pLink"><option value="">No, save as a new food</option>${allFoods().map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select></label>
+  <div id="pNew"><input id="pN" placeholder="Product name" value="${esc(name)}" style="margin-top:8px">
+  <p class="note">Per 100 g (or 100 ml)</p>
+  <div class="grid2"><label style="font-size:13px">kcal<input id="pK" type="number" inputmode="decimal" value="${num(kcal)}"></label><label style="font-size:13px">Protein g<input id="pP" type="number" inputmode="decimal" value="${num(n.proteins_100g)}"></label><label style="font-size:13px">Carbs g<input id="pC" type="number" inputmode="decimal" value="${num(n.carbohydrates_100g)}"></label><label style="font-size:13px">Fat g<input id="pF" type="number" inputmode="decimal" value="${num(n.fat_100g)}"></label><label style="font-size:13px">Fiber g<input id="pFi" type="number" inputmode="decimal" value="${num(n.fiber_100g)}"></label><label style="font-size:13px">One serving / pack, g<input id="pS" type="number" inputmode="decimal" value="${sq}" placeholder="e.g. 200"></label></div></div>
+  <button class="pri" id="pGo" style="width:100%;margin-top:12px">Save and use</button></div></div>`);
+  const $$=id=>host.querySelector("#"+id);
+  $$("pX").onclick=()=>dropOverlay(host);
+  $$("pLink").onchange=()=>{$$("pNew").hidden=!!$$("pLink").value};
+  $$("pGo").onclick=()=>{
+    const link=$$("pLink").value;
+    if(link){S.barcodes[code]=link;save();dropOverlay(host);const f=allFoods().find(x=>x.id===link);toast("Linked to "+f.name);onFood(f);return}
+    const nm=$$("pN").value.trim(),k=+$$("pK").value;
+    if(!nm||!$$("pK").value||isNaN(k))return toast("Name and kcal per 100 g are needed");
+    const f={id:"bc-"+code,barcode:code,name:nm,unit:"g",serving:"",servingG:+$$("pS").value||null,kcal:r1(k),p:+$$("pP").value||0,c:+$$("pC").value||0,f:+$$("pF").value||0,fib:+$$("pFi").value||0,src:"label"};
+    S.foods=[f,...S.foods.filter(x=>x.id!==f.id)];S.barcodes[code]=f.id;save();dropOverlay(host);toast("Saved "+nm);onFood(f,f.servingG);render();
+  };
+}
 
 /* ---------- trends ---------- */
 const lastN=n=>{const a=[];for(let i=n-1;i>=0;i--){const x=new Date(cur);x.setDate(cur.getDate()-i);a.push(iso(x))}return a};
@@ -175,8 +250,8 @@ addEventListener("resize",()=>{if(tab==="trends")drawW()});
 /* ---------- more ---------- */
 function more(){
   $("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
-  $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
-  $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.foods=S.foods.filter(f=>f.id!==b.dataset.rm);save();render()});
+  $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
+  $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.foods=S.foods.filter(f=>f.id!==b.dataset.rm);for(const c in S.barcodes)if(S.barcodes[c]===b.dataset.rm)delete S.barcodes[c];save();render()});
 }
 $("newFood").onclick=()=>{
   $("sheetHost").innerHTML=`<div class="sheet" id="sh"><div><div style="display:flex;justify-content:space-between"><h2>New food from label</h2><button class="x" id="shX">×</button></div>
@@ -197,7 +272,7 @@ $("exp").onclick=async()=>{
 };
 $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(j.app!=="fuel-train")throw 0;
   const ids=new Set(S.log.map(x=>x.id));S.log=[...S.log,...(j.log||[]).filter(x=>!ids.has(x.id))];
-  S.works={...j.works,...S.works};S.days={...j.days,...S.days};S.body={...j.body,...S.body};S.shop={...j.shop,...S.shop};
+  S.works={...j.works,...S.works};S.barcodes={...(j.barcodes||{}),...S.barcodes};S.days={...j.days,...S.days};S.body={...j.body,...S.body};S.shop={...j.shop,...S.shop};
   const fid=new Set(S.foods.map(x=>x.id));S.foods=[...S.foods,...(j.foods||[]).filter(x=>!fid.has(x.id))];save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
 
 /* ---------- render ---------- */

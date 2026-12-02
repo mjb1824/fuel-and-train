@@ -34,7 +34,7 @@ button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-
 button.pri{background:var(--green);border-color:var(--green);color:#fff}
 button.sm{min-height:32px;font-size:13px;padding:0 10px}
 button:active{opacity:.7}
-input,select{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:42px;padding:0 10px;width:100%}
+input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:42px;padding:0 10px;width:100%}
 .ringwrap{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:center}
 .ring{position:relative;aspect-ratio:1}.ring svg{width:100%;height:100%;display:block}
 .ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
@@ -60,7 +60,7 @@ input,select{font-size:16px;border:1px solid var(--line);border-radius:10px;back
 .act .mn{width:72px}
 .sets{overflow-x:auto;margin-top:8px}.sets table{border-collapse:collapse;font-size:13px}
 .sets td,.sets th{padding:4px 3px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
-.sets input{width:52px;min-height:36px;padding:0 4px;text-align:center}
+.sets input{width:60px;min-height:36px;padding:0 2px;text-align:center}
 .shop label{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
 .shop label.done span{text-decoration:line-through;color:var(--mute)}
 .cols{display:flex;align-items:flex-end;gap:3px;height:150px;border-bottom:1px solid var(--line)}
@@ -70,7 +70,7 @@ input,select{font-size:16px;border:1px solid var(--line);border-radius:10px;back
 .heat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.heat div{aspect-ratio:1.5;border-radius:5px;background:var(--panel);font-size:11px;padding:2px 4px;color:var(--mute)}
 .tbl{overflow-x:auto}.tbl table{border-collapse:collapse;width:100%;font-size:13px}.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.tbl th{color:var(--mute);font-weight:600}
 .fig{height:180px;position:relative}.fig svg{position:absolute;inset:0;width:100%;height:100%}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
 nav button{border:0;background:none;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--mute);padding:0}
 nav button svg{width:24px;height:24px}
 nav button.on{color:var(--green)}
@@ -82,6 +82,39 @@ nav button.on{color:var(--green)}
 .results button.sel{background:var(--panel)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .preview{background:var(--panel);border-radius:10px;padding:10px;font-size:14px;margin:8px 0}
+textarea{padding:10px;min-height:0;resize:vertical;line-height:1.35;display:block}
+.sh-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.sh-h h2{margin:0}
+.askh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.askh h2{margin:0}
+.askrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.askrow button{flex:1 1 auto}
+.fixrow{display:flex;gap:8px;margin-top:10px;align-items:stretch}.fixrow input,.fixrow textarea{flex:1}.fixrow button{flex:none}
+.mrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.lbl{font-size:13px;display:block;margin-top:8px}
+.banner{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--panel);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}.banner button{flex:none}
+.tag.ai{background:var(--fat);color:#fff}.tag.warn{background:var(--red);color:#fff}
+button.li.ent{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-weight:400;padding:9px 0;min-height:0}
+.okb{color:var(--green);border-color:var(--green)}
+.logbtns{display:flex;gap:4px}
+.padel{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:14px;font-weight:600;flex-wrap:wrap}.padel input,.rvx input,.rv input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--green);flex:none}
+.rv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.rv small{display:block;color:var(--mute);font-size:12px}.rv.off{opacity:.45}
+.rv .amt{display:flex;align-items:center;gap:4px}.rv .amt input{width:72px;min-height:38px;text-align:right}.rv .amt span{font-size:12px;color:var(--mute);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rvx{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}
+.revimg{width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-bottom:8px}
+.shi{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}.shi label{flex:1;border:0!important}.shi.done span{text-decoration:line-through;color:var(--mute)}.shi .x{width:30px;min-height:30px;font-size:15px;border:0;color:var(--mute)}
+.ck{margin-top:10px}.ck>span{font-size:14px;font-weight:600}.ck .seg{margin-top:4px}.ck .seg button{min-width:40px}.ck small{font-size:12px;color:var(--mute)}
+.quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{min-height:34px;font-size:13px;padding:0 10px}
+.chat{margin-top:10px;display:flex;flex-direction:column;gap:8px}.chat .u{align-self:flex-end;background:var(--green);color:#fff;border-radius:14px 14px 4px 14px;padding:8px 12px;max-width:85%;font-size:15px}
+.chat .a{background:var(--panel);border-radius:14px 14px 14px 4px;padding:8px 12px;font-size:15px}.chat .a p{margin:4px 0}.chat .a ul{margin:4px 0;padding-left:20px}.chat .a h4{margin:8px 0 2px;font-size:15px}
+.linkb{border:0;background:none;padding:0;min-height:0;color:var(--green);font-size:13px;font-weight:600;text-decoration:underline}
+.spin{width:34px;height:34px;border:4px solid var(--line);border-top-color:var(--green);border-radius:50%;animation:sp 1s linear infinite;margin:6px auto}.spin.sm{width:16px;height:16px;border-width:3px;display:inline-block;vertical-align:-3px;margin:0 6px 0 0}@keyframes sp{to{transform:rotate(360deg)}}
+.busy>div{text-align:center;margin:auto;border-radius:18px;max-width:300px;padding:20px}
+.rest{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}.rest b{font-variant-numeric:tabular-nums;font-size:18px}.rest button{min-height:34px;background:transparent;color:inherit;border-color:rgba(127,127,127,.5);font-size:13px;padding:0 10px}
+.exn{white-space:normal!important;padding-top:10px!important;border-bottom:0!important}.sug{font-size:12px;color:var(--mute)}.sug.up,.upc{color:var(--green);font-weight:700}.sn{font-size:11px;color:var(--mute);line-height:2.6}
+.str{padding:7px 0;border-bottom:1px solid var(--line)}.str small{display:block;font-size:13px;color:var(--mute)}
+.cols b.gap{display:block;height:0;border-top:2px dotted var(--mute);opacity:.5}
+.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.thumbs button{padding:0;border:0;position:relative;min-height:0;border-radius:10px;overflow:hidden;aspect-ratio:3/4;background:var(--panel)}.thumbs img{width:100%;height:100%;object-fit:cover;display:block}.thumbs span{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;border-radius:4px;padding:0 4px}
+.rh{font-size:12px;font-weight:700;color:var(--mute);padding:8px 10px 4px;text-transform:uppercase;letter-spacing:.04em}.favrow{display:flex;align-items:center}.favrow button[data-fv]{flex:1}.favrow .x{border:0}
+button.danger{color:var(--red);border-color:var(--red)}
+.steps{margin:6px 0 0;padding-left:20px;font-size:14px}.steps li{margin:3px 0}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 </style>
@@ -95,37 +128,49 @@ nav button.on{color:var(--green)}
 
 <main>
 <section data-tab="today" class="on">
+  <div id="tBanner"></div>
+  <div class="card" id="tAsk"></div>
   <div class="card" id="tSummary"></div>
   <div class="card"><h2>Workout</h2><div id="tWork"></div></div>
-  <div class="card"><h2>Meals</h2><div id="tMeals"></div><p class="note">Tap Log when you eat a planned meal. Change amounts later in Food.</p></div>
+  <div class="card"><h2>Meals</h2><div id="tMeals"></div><p class="note">Tap Log (or ½) when you eat a planned meal. Tap ✓ to change the portion.</p></div>
+  <div class="card" id="tLeft" hidden></div>
   <div class="card" id="tShop" hidden></div>
   <div class="card"><h2>Prep for tomorrow</h2><p id="tPrep" style="margin:0"></p></div>
 </section>
 
 <section data-tab="food">
+  <div class="card" id="fAsk"></div>
   <div class="card" id="fRing"></div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Diary</h2><button class="pri" id="addBtn">+ Add food</button></div><div id="diary"></div></div>
 </section>
 
 <section data-tab="train">
-  <div class="card"><h2>Today's training</h2><div id="acts"></div><div style="display:flex;gap:8px;margin-top:6px"><select id="extraK" aria-label="Extra activity"></select><button id="extraGo">Add</button></div></div>
-  <div class="card"><h2>Steps and body weight</h2><div class="grid2"><label style="font-size:13px">Steps<input id="steps" type="number" inputmode="numeric" placeholder="9500"></label><label style="font-size:13px">Weight (kg)<input id="weight" type="number" step="0.1" inputmode="decimal" placeholder="88.4"></label></div><button class="pri" id="saveBody" style="margin-top:10px;width:100%">Save</button></div>
+  <div class="card"><div class="askh"><h2>Today's training</h2><div class="mrow" style="margin:0"><button class="sm" data-rest="60">60s</button><button class="sm" data-rest="90">90s</button><button class="sm" data-rest="150">2:30</button></div></div><div id="acts"></div><div style="display:flex;gap:8px;margin-top:6px"><select id="extraK" aria-label="Extra activity"></select><button id="extraGo">Add</button></div></div>
+  <div class="card"><h2>Steps and body</h2><div class="grid2"><label class="lbl">Steps<input id="steps" type="number" inputmode="numeric" placeholder="9500"></label><label class="lbl">Weight (kg)<input id="weight" type="number" step="0.1" inputmode="decimal" placeholder="88.4"></label><label class="lbl">Waist (cm, at the navel)<input id="waist" type="number" step="0.5" inputmode="decimal" placeholder="98"></label></div><p class="note">Weigh in the morning after the toilet. The trend line smooths day-to-day water changes.</p><button class="pri" id="saveBody" style="margin-top:10px;width:100%">Save</button></div>
+</section>
+
+<section data-tab="coach">
+  <div class="card" id="cCoach"></div>
+  <div class="card" id="cCheck"></div>
 </section>
 
 <section data-tab="trends">
   <div class="card"><h2 id="calH">Calories</h2><div class="cols" id="calCols"></div><div class="xl" id="calX"></div><p class="note">Dashed line: day's target. Red: over target.</p></div>
-  <div class="card"><h2 id="proH">Protein</h2><div class="cols" id="proCols"></div><div class="xl" id="proX"></div><p class="note">Dashed line: 170 g.</p></div>
-  <div class="card"><h2 id="wH">Body weight</h2><div class="fig" id="wFig"></div></div>
+  <div class="card"><h2 id="proH">Protein</h2><div class="cols" id="proCols"></div><div class="xl" id="proX"></div><p class="note">Dashed line: 170 g. Dotted: nothing logged. <span id="streak"></span></p></div>
+  <div class="card"><h2>Weekly averages</h2><div class="tbl" id="weekly"></div><p class="note">Averages use only days with something logged. Sessions exclude walks.</p></div>
+  <div class="card"><h2 id="wH">Body weight</h2><div class="fig" id="wFig"></div><p class="note">Dots: weigh-ins. Line: 7-day average.</p></div>
+  <div class="card"><div class="askh"><h2>Progress photos</h2><button class="sm pri" id="phAdd">+ Photo</button></div><div id="photos"></div></div>
   <div class="card"><h2>Training, last 28 days</h2><div class="heat" id="heat"></div><p class="note" id="heatLegend"></p></div>
-  <div class="card"><h2>Strength</h2><div class="tbl" id="strength"></div></div>
+  <div class="card"><h2>Strength</h2><div id="strength"></div></div>
 </section>
 
 <section data-tab="more">
-  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p></div>
-  <div class="card"><h2>My foods</h2><div id="myFoods"></div><button id="newFood" style="margin-top:8px">+ New food from a label</button></div>
+  <div class="card" id="aiCard"></div>
+  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
+  <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
   <div class="card"><h2>Morning reminders</h2><p class="note" style="margin-top:0">Adds a 6:45 calendar alert every day with that day's workout, meals and shopping list. Open in Safari, tap the link, then Add All.</p><a href="plan-reminders.ics" style="display:inline-flex;align-items:center;margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;text-decoration:none">Add reminders to Calendar</a></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 3 · barcode scanner. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 4 · Claude photos, coach and check-ins. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -134,11 +179,12 @@ nav button.on{color:var(--green)}
   <button data-go="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Today</button>
   <button data-go="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 8 8h-8z" fill="currentColor"/></svg>Food</button>
   <button data-go="train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Train</button>
+  <button data-go="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Coach</button>
   <button data-go="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Trends</button>
   <button data-go="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
 </nav>
 <div id="sheetHost"></div>
-<script src="data.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="data.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

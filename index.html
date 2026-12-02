@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fuel & Train</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fuel & Train">
+<meta name="theme-color" content="#1d6b44">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#13201a;--mute:#5b6b62;--line:#e2e8e4;--panel:#f4f7f5;--green:#1d6b44;--band:#1d6b44;--red:#e2492f;--pro:#2368d6;--carb:#c98f00;--fat:#7a4fd1;--fib:#2e9a5e;--teal:#0e8f8f}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1512;--ink:#e9f1ec;--mute:#9db0a5;--line:#25312b;--panel:#17211c;--green:#3aa56e;--band:#123d28;--pro:#5b95f2;--carb:#f2c230;--fat:#a585f0;--fib:#4cc285;--teal:#2fc4c4}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--band);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:760px;margin:auto}
+.hrow h1{font:800 22px/1.1 -apple-system,system-ui,sans-serif;margin:0;letter-spacing:-.01em}
+.hrow small{display:block;opacity:.85;font-size:13px;font-weight:500}
+.hb{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;min-width:40px;height:40px;font-size:20px;font-weight:700}
+main{max-width:760px;margin:auto;padding:14px max(16px,env(safe-area-inset-left)) 24px}
+section[data-tab]{display:none}section[data-tab].on{display:block}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+h2{font:800 20px/1.15 -apple-system,system-ui,sans-serif;margin:0 0 10px;letter-spacing:-.01em}
+h3{font:700 16px/1.2 -apple-system,system-ui,sans-serif;margin:0}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:40px;padding:0 14px;font-weight:600;font-size:15px}
+button.pri{background:var(--green);border-color:var(--green);color:#fff}
+button.sm{min-height:32px;font-size:13px;padding:0 10px}
+button:active{opacity:.7}
+input,select{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:42px;padding:0 10px;width:100%}
+.ringwrap{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:center}
+.ring{position:relative;aspect-ratio:1}.ring svg{width:100%;height:100%;display:block}
+.ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring .c b{font:800 30px/1 -apple-system,system-ui,sans-serif;letter-spacing:-.02em}.ring .c span{font-size:12px;color:var(--mute)}
+.mac{margin-bottom:9px}.mac .l{display:flex;justify-content:space-between;font-size:13px;gap:6px}.mac .l b{white-space:nowrap}
+.bar{height:8px;background:var(--panel);border-radius:4px;position:relative;overflow:hidden;margin-top:3px}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.eq{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:var(--mute);margin-top:10px}.eq b{color:var(--ink)}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.seg button{min-height:32px;font-size:13px;padding:0 10px}.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li small{display:block;color:var(--mute);font-size:13px}
+.li .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.tag{font-size:11px;font-weight:700;border-radius:4px;padding:1px 5px;margin-left:4px;vertical-align:1px}
+.tag.est{background:var(--carb);color:#000}.tag.out{background:#c2185b;color:#fff}.tag.ok{background:var(--green);color:#fff}
+.mealh{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-bottom:4px;border-bottom:2px solid var(--ink)}
+.mealh span{font-size:13px;color:var(--mute)}
+.x{width:34px;min-height:34px;padding:0;font-size:18px;line-height:1}
+.act{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.act .h{display:flex;align-items:center;gap:10px}
+.act .h label{flex:1;display:flex;align-items:center;gap:10px;font-weight:600}
+.act input[type=checkbox],.shop input{width:22px;height:22px;min-height:0;accent-color:var(--green);flex:none}
+.act .mn{width:72px}
+.sets{overflow-x:auto;margin-top:8px}.sets table{border-collapse:collapse;font-size:13px}
+.sets td,.sets th{padding:4px 3px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+.sets input{width:52px;min-height:36px;padding:0 4px;text-align:center}
+.shop label{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.shop label.done span{text-decoration:line-through;color:var(--mute)}
+.cols{display:flex;align-items:flex-end;gap:3px;height:150px;border-bottom:1px solid var(--line)}
+.cols div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;position:relative}
+.cols i{display:block;border-radius:3px 3px 0 0;min-height:2px}.cols u{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.35}
+.xl{display:flex;gap:3px;font-size:11px;color:var(--mute);margin-top:3px}.xl span{flex:1;text-align:center}
+.heat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.heat div{aspect-ratio:1.5;border-radius:5px;background:var(--panel);font-size:11px;padding:2px 4px;color:var(--mute)}
+.tbl{overflow-x:auto}.tbl table{border-collapse:collapse;width:100%;font-size:13px}.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.tbl th{color:var(--mute);font-weight:600}
+.fig{height:180px;position:relative}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
+nav button{border:0;background:none;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--mute);padding:0}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--green)}
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.sheet>div{background:var(--bg);width:100%;max-width:760px;margin:auto auto 0;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.results{max-height:38vh;overflow:auto;margin:8px 0;border:1px solid var(--line);border-radius:10px}
+.results button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:500;gap:8px;min-height:44px}
+.results button span{color:var(--mute);font-size:13px;white-space:nowrap}
+.results button.sel{background:var(--panel)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.preview{background:var(--panel);border-radius:10px;padding:10px;font-size:14px;margin:8px 0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
+@media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="hrow">
+  <button class="hb" id="prev" aria-label="Previous day">‹</button>
+  <div style="text-align:center;flex:1"><h1 id="dTitle">Today</h1><small id="dSub"></small></div>
+  <button class="hb" id="next" aria-label="Next day">›</button>
+</div></header>
+
+<main>
+<section data-tab="today" class="on">
+  <div class="card" id="tSummary"></div>
+  <div class="card"><h2>Workout</h2><div id="tWork"></div></div>
+  <div class="card"><h2>Meals</h2><div id="tMeals"></div><p class="note">Tap Log when you eat a planned meal. Change amounts later in Food.</p></div>
+  <div class="card" id="tShop" hidden></div>
+  <div class="card"><h2>Prep for tomorrow</h2><p id="tPrep" style="margin:0"></p></div>
+</section>
+
+<section data-tab="food">
+  <div class="card" id="fRing"></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Diary</h2><button class="pri" id="addBtn">+ Add food</button></div><div id="diary"></div></div>
+</section>
+
+<section data-tab="train">
+  <div class="card"><h2>Today's training</h2><div id="acts"></div><div style="display:flex;gap:8px;margin-top:6px"><select id="extraK" aria-label="Extra activity"></select><button id="extraGo">Add</button></div></div>
+  <div class="card"><h2>Steps and body weight</h2><div class="grid2"><label style="font-size:13px">Steps<input id="steps" type="number" inputmode="numeric" placeholder="9500"></label><label style="font-size:13px">Weight (kg)<input id="weight" type="number" step="0.1" inputmode="decimal" placeholder="88.4"></label></div><button class="pri" id="saveBody" style="margin-top:10px;width:100%">Save</button></div>
+</section>
+
+<section data-tab="trends">
+  <div class="card"><h2 id="calH">Calories</h2><div class="cols" id="calCols"></div><div class="xl" id="calX"></div><p class="note">Dashed line: day's target. Red: over target.</p></div>
+  <div class="card"><h2 id="proH">Protein</h2><div class="cols" id="proCols"></div><div class="xl" id="proX"></div><p class="note">Dashed line: 170 g.</p></div>
+  <div class="card"><h2 id="wH">Body weight</h2><div class="fig" id="wFig"></div></div>
+  <div class="card"><h2>Training, last 28 days</h2><div class="heat" id="heat"></div><p class="note" id="heatLegend"></p></div>
+  <div class="card"><h2>Strength</h2><div class="tbl" id="strength"></div></div>
+</section>
+
+<section data-tab="more">
+  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p></div>
+  <div class="card"><h2>My foods</h2><div id="myFoods"></div><button id="newFood" style="margin-top:8px">+ New food from a label</button></div>
+  <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
+  <div class="card"><h2>Morning reminders</h2><p class="note" style="margin-top:0">Adds a 6:45 calendar alert every day with that day's workout, meals and shopping list. Open in Safari, tap the link, then Add All.</p><a href="plan-reminders.ics" style="display:inline-flex;align-items:center;margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;text-decoration:none">Add reminders to Calendar</a></div>
+  <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-go="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Today</button>
+  <button data-go="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 8 8h-8z" fill="currentColor"/></svg>Food</button>
+  <button data-go="train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Train</button>
+  <button data-go="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Trends</button>
+  <button data-go="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
+</nav>
+<div id="sheetHost"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

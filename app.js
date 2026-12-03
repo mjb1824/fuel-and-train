@@ -647,7 +647,7 @@ function more(){
   if(k){$("aiDel").onclick=()=>{if(!confirm("Remove the API key from this phone?"))return;try{localStorage.removeItem(KKEY)}catch(e){}render()};
     $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}}}
   else $("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
-  $("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
+  kbSettings();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
   $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
   $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.foods=S.foods.filter(f=>f.id!==b.dataset.rm);for(const c in S.barcodes)if(S.barcodes[c]===b.dataset.rm)delete S.barcodes[c];save();render()});
 }
@@ -676,26 +676,95 @@ $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{c
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
   save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
 
-/* iOS home-screen apps sometimes focus a field without showing the keyboard.
-   1) re-focus inside the tap itself; 2) if the screen didn't shrink for a keyboard, offer the native typing box. */
+/* ---------- keyboard ----------
+   Some iPhones never show the system keyboard inside a Home Screen web app (an iOS bug; even native dialogs get no keyboard).
+   The app therefore has its own keyboard: English, Hebrew, numbers, and voice where iOS allows it. */
 const standalone=navigator.standalone===true||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
-const TXT="input:not([type=checkbox]):not([type=file]):not([type=radio]),textarea";
+const TXT="input:not([type=checkbox]):not([type=file]):not([type=radio]):not([type=password]),textarea";
+const VKF="fueltrain-vk";
+let vkOn=false;try{vkOn=localStorage.getItem(VKF)==="1"}catch(e){}
+const setVk=v=>{vkOn=v;try{localStorage.setItem(VKF,v?"1":"0")}catch(e){}};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const VKL={en:["qwertyuiop","asdfghjkl","zxcvbnm"],he:["'קראטוןםפ","שדגכעיחלךף","זסבהנמצתץ"],sym:["1234567890","-/:;()₪&@\"",".,?!'%+=#"]};
+let vkEl=null,vkRec=null;
+function vkClose(){
+  if(vkRec){try{vkRec.abort()}catch(e){}vkRec=null}
+  const k=$("vk");if(k)k.remove();document.body.classList.remove("vkopen");
+  if(vkEl){vkEl.classList.remove("vkfocus");vkEl.dispatchEvent(new Event("change",{bubbles:true}));vkEl=null}
+}
+function vkOpen(el){
+  vkClose();vkEl=el;el.classList.add("vkfocus");try{el.blur()}catch(e){}
+  const isNum=el.type==="number",multi=el.tagName==="TEXTAREA";
+  let buf=String(el.value??""),lay=isNum?"pad":(/[֐-׿]/.test(buf)?"he":"en"),shift=false,listening=false;
+  const lab=(el.getAttribute("aria-label")||(el.closest("label")&&el.closest("label").textContent.trim())||el.placeholder||"").slice(0,60);
+  const k=document.createElement("div");k.id="vk";k.className="vk";document.body.appendChild(k);document.body.classList.add("vkopen");
+  const push=()=>{
+    if(isNum){if(buf===""||/^-?\d*\.?\d+$/.test(buf))el.value=buf}else el.value=buf;
+    el.dispatchEvent(new Event("input",{bubbles:true}));
+    const p=k.querySelector(".vkp");if(p){p.querySelector("span").textContent=buf;p.classList.toggle("ph",!buf);p.scrollTop=p.scrollHeight}
+  };
+  const key=(v,cls,label)=>`<button type="button" data-k="${esc(v)}" class="${cls||""}">${label||esc(v)}</button>`;
+  const draw=()=>{
+    let rows;
+    if(lay==="pad")rows=[["1","2","3"],["4","5","6"],["7","8","9"],[".","0","⌫"]].map(r=>`<div class="vkr pad">${r.map(c=>c==="⌫"?key("bs","fn","⌫"):key(c)).join("")}</div>`).join("");
+    else{const L=VKL[lay];
+      rows=`<div class="vkr">${[...L[0]].map(c=>key(lay==="en"&&shift?c.toUpperCase():c)).join("")}</div>
+      <div class="vkr">${[...L[1]].map(c=>key(lay==="en"&&shift?c.toUpperCase():c)).join("")}</div>
+      <div class="vkr">${lay==="en"?key("shift","fn"+(shift?" on":""),"⇧"):""}${[...L[2]].map(c=>key(lay==="en"&&shift?c.toUpperCase():c)).join("")}${key("bs","fn","⌫")}</div>
+      <div class="vkr">${key(lay==="sym"?"abc":"sym","fn",lay==="sym"?"ABC":"123")}${key("lang","fn",lay==="he"?"EN":"עב")}${SR?key("mic","fn"+(listening?" on":""),"🎤"):""}${key(" ","space","space")}${multi?key("nl","fn","⏎"):""}</div>`}
+    k.innerHTML=`<div class="vkt"><div class="vkp ${buf?"":"ph"}" data-ph="${esc(lab||"Type")}"><span>${esc(buf)}</span><i></i></div><button type="button" data-k="clear" class="fn sm">Clear</button><button type="button" data-k="done" class="pri">Done</button></div>${rows}`;
+    document.documentElement.style.setProperty("--vkh",k.offsetHeight+"px");
+    const p=k.querySelector(".vkp");p.scrollTop=p.scrollHeight;
+  };
+  const act=v=>{
+    if(v==="done")return vkClose();
+    if(v==="bs"){buf=[...buf].slice(0,-1).join("");return push()}
+    if(v==="clear"){buf="";return push()}
+    if(v==="shift"){shift=!shift;return draw()}
+    if(v==="sym"||v==="abc"){lay=v==="sym"?"sym":"en";return draw()}
+    if(v==="lang"){lay=lay==="he"?"en":"he";shift=false;return draw()}
+    if(v==="nl"){buf+="\n";return push()}
+    if(v==="mic")return mic();
+    buf+=v;push();
+    if(shift){shift=false;draw()}
+  };
+  const mic=()=>{
+    if(listening){try{vkRec&&vkRec.stop()}catch(e){}return}
+    try{vkRec=new SR();vkRec.lang=lay==="he"?"he-IL":"en-US";vkRec.interimResults=false;vkRec.maxAlternatives=1;
+      vkRec.onresult=e=>{const t=e.results[0][0].transcript;buf+=(buf&&!/\s$/.test(buf)?" ":"")+t;push()};
+      vkRec.onerror=e=>toast(e.error==="not-allowed"?"Allow the microphone for this app in Settings":"Voice input didn't work here. Use the keys.",3000);
+      vkRec.onend=()=>{listening=false;vkRec=null;if($("vk"))draw()};
+      vkRec.start();listening=true;draw();toast(lay==="he"?"מקשיב…":"Listening…")}catch(e){toast("Voice input isn't available here")}
+  };
+  let rep=null;
+  const stopRep=()=>{clearTimeout(rep);clearInterval(rep);rep=null};
+  k.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-k]");if(!b)return;e.preventDefault();b.classList.add("down");
+    const v=b.dataset.k;act(v);if(v==="bs")rep=setTimeout(()=>{rep=setInterval(()=>act("bs"),80)},450)});
+  const up=e=>{stopRep();k.querySelectorAll(".down").forEach(x=>x.classList.remove("down"))};
+  k.addEventListener("pointerup",up);k.addEventListener("pointercancel",up);k.addEventListener("pointerleave",up);
+  k.addEventListener("touchend",e=>e.preventDefault(),{passive:false});
+  draw();
+  setTimeout(()=>{const r=el.getBoundingClientRect(),top=innerHeight-k.offsetHeight;if(r.bottom>top-10||r.top<60)el.scrollIntoView({block:"center",behavior:"smooth"})},30);
+}
+/* chip shown when the system keyboard fails to appear */
 let kbBase=0,kbTimer=null;
 const vh=()=>window.visualViewport?visualViewport.height:innerHeight;
-function kbChip(el){
-  dropKb();const c=document.createElement("button");c.id="kbChip";c.className="kbchip";c.textContent="Keyboard didn't open? Tap here to type";
-  c.onclick=()=>{const lab=el.getAttribute("aria-label")||(el.closest("label")&&el.closest("label").textContent.trim())||el.placeholder||"Type";
-    const v=prompt(lab.slice(0,80),el.value);dropKb();if(v===null)return;el.value=el.type==="number"?v.replace(",",".").replace(/[^\d.\-]/g,""):v;
-    el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}))};
-  document.body.appendChild(c);setTimeout(dropKb,8000);
-}
+function kbChip(el){dropKb();const c=document.createElement("button");c.id="kbChip";c.className="kbchip";c.textContent="Keyboard didn't open? Use the app keyboard";
+  c.onclick=()=>{dropKb();setVk(true);vkOpen(el);toast("The app keyboard is now on. Change it in More.",3000)};document.body.appendChild(c);setTimeout(dropKb,8000)}
 function dropKb(){const c=$("kbChip");if(c)c.remove()}
 document.addEventListener("touchstart",e=>{if(e.target.closest&&e.target.closest(TXT))kbBase=vh()},{passive:true,capture:true});
-document.addEventListener("touchend",e=>{const el=e.target.closest&&e.target.closest(TXT);if(!el||el.disabled||el.readOnly)return;
+document.addEventListener("touchend",e=>{
+  if(e.target.closest&&e.target.closest("#vk"))return;
+  const el=e.target.closest&&e.target.closest(TXT);
+  if(!el){if($("vk")&&!(e.target.closest&&e.target.closest("button,select,label")))vkClose();return}
+  if(el.disabled||el.readOnly)return;
+  if(standalone&&vkOn){e.preventDefault();vkOpen(el);return}
   if(document.activeElement===el)el.blur();el.focus();
-  if(!standalone)return;clearTimeout(kbTimer);kbTimer=setTimeout(()=>{if(document.activeElement===el&&vh()>kbBase-120)kbChip(el)},900)},{passive:true});
-document.addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(!(a&&a.matches&&a.matches(TXT)))clearTimeout(kbTimer)},0));
+  if(!standalone)return;clearTimeout(kbTimer);kbTimer=setTimeout(()=>{if(vh()>kbBase-120)kbChip(el)},900)},{passive:false});
 if(window.visualViewport)visualViewport.addEventListener("resize",()=>{if(vh()<kbBase-120)dropKb()});
+function kbSettings(){const el=$("kbCard");if(!el)return;
+  el.innerHTML=`<h2>Keyboard</h2><label class="rvx"><input type="checkbox" id="vkT" ${vkOn?"checked":""}> Use the app's own keyboard in the Home Screen app</label><p class="note" style="margin-top:0">For iPhones where the normal keyboard doesn't open in Home Screen apps. It has English, Hebrew (עב), numbers and a 🎤 button for voice when iOS allows it. ${standalone?"":"You're in Safari now, where the normal keyboard is used."}</p>`;
+  $("vkT").onchange=e=>{setVk(e.target.checked);toast(e.target.checked?"App keyboard on":"App keyboard off")}}
 
 /* ---------- render ---------- */
 function render(){header();({today,food,train,coach,trends,more})[tab]()}

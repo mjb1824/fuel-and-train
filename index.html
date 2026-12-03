@@ -117,6 +117,17 @@ button.li.ent{width:100%;text-align:left;border:0;border-bottom:1px solid var(--
 button.danger{color:var(--red);border-color:var(--red)}
 .steps{margin:6px 0 0;padding-left:20px;font-size:14px}.steps li{margin:3px 0}
 .kbchip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));z-index:60;background:var(--green);color:#fff;border:0;border-radius:22px;padding:0 18px;min-height:44px;box-shadow:0 6px 20px rgba(0,0,0,.3);white-space:nowrap}
+.vk{position:fixed;left:0;right:0;bottom:0;z-index:80;background:#d1d4da;padding:6px 3px calc(6px + env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none;touch-action:manipulation;box-shadow:0 -4px 16px rgba(0,0,0,.2)}
+.vkt{display:flex;gap:6px;align-items:center;padding:0 3px 6px}.vkt button{flex:none;min-height:40px}
+.vkp{flex:1;background:#fff;color:#000;border-radius:8px;min-height:40px;max-height:72px;overflow:auto;padding:8px 10px;font-size:16px;line-height:1.35;white-space:pre-wrap;word-break:break-word;unicode-bidi:plaintext;text-align:start}
+.vkp i{display:inline-block;width:2px;height:18px;background:#1d6b44;vertical-align:-3px;animation:blink 1s steps(1) infinite}.vkp.ph::before{content:attr(data-ph);color:#8a8a8a}
+@keyframes blink{50%{opacity:0}}
+.vkr{display:flex;gap:5px;justify-content:center;margin:0 0 8px;direction:ltr}.vkr button{flex:1 1 0;max-width:42px;min-width:0;min-height:44px;padding:0;border:0;border-radius:6px;background:#fff;color:#000;font-size:21px;font-weight:400;box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.vkr button.fn{background:#acb1ba;font-size:16px;max-width:60px;flex:1.4 1 0}.vkr button.fn.on{background:#fff}.vkr button.space{max-width:none;flex:5 1 0;font-size:15px}.vkr button.down{background:#e8e8e8}.vkr.pad button{max-width:none;font-size:24px;min-height:48px}
+.vkopen main{padding-bottom:calc(var(--vkh,300px) + 20px)}.vkopen .sheet{padding-bottom:var(--vkh,300px)}.vkopen .sheet>div{max-height:calc(100vh - var(--vkh,300px) - 20px)}.vkopen nav{display:none}
+.vkopen .toast{bottom:calc(var(--vkh,300px) + 10px);z-index:90}
+.vkfocus{outline:3px solid var(--green);outline-offset:1px}
+@media(prefers-color-scheme:dark){.vk{background:#2b2b2e}.vkr button{background:#6b6b70;color:#fff}.vkr button.fn{background:#47474b}.vkr button.fn.on{background:#9a9aa0}.vkp{background:#1c1c1e;color:#fff}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 </style>
@@ -168,11 +179,12 @@ button.danger{color:var(--red);border-color:var(--red)}
 
 <section data-tab="more">
   <div class="card" id="aiCard"></div>
+  <div class="card" id="kbCard"></div>
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
   <div class="card"><h2>Morning reminders</h2><p class="note" style="margin-top:0">Adds a 6:45 calendar alert every day with that day's workout, meals and shopping list. Open in Safari, tap the link, then Add All.</p><a href="plan-reminders.ics" style="display:inline-flex;align-items:center;margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;text-decoration:none">Add reminders to Calendar</a></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 6 · keyboard fix 2. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 7 · built-in keyboard. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -186,7 +198,7 @@ button.danger{color:var(--red);border-color:var(--red)}
   <button data-go="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
 </nav>
 <div id="sheetHost"></div>
-<script src="data.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="data.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

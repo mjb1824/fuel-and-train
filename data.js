@@ -71,23 +71,23 @@ const FOODS=[
 // Recipes: one portion, built from FOODS so their macros are exact sums. `est` = restaurant estimate.
 const R={
  bowl:{n:"Protein bowl",it:[["go-original",1],["banana",1],["blueberries",60],["strawberries",40],["granola",40],["chia",10],["honey",1]]},
- eggs3:{n:"Eggs plate",it:[["egg",3],["gouda",1],["cracker",3],["turkey-pastrami",50],["cherry-tomato",100],["olive-oil",0.5]]},
+ eggs3:{n:"Eggs plate",it:[["egg",3],["gouda",1],["cracker",4],["turkey-pastrami",30],["cherry-tomato",100],["cucumber",100]]},
  eggs2:{n:"Light eggs plate",it:[["egg",2],["cottage-5",125],["cherry-tomato",100],["cracker",2],["olive-oil",0.3]]},
  oats:{n:"Protein oats",it:[["oats",50],["milk-lf",200],["isopure",1],["blueberries",80],["peanut-butter",1]]},
  cottageLunch:{n:"Cottage & turkey plate",it:[["cottage-5",250],["cherry-tomato",120],["cucumber",100],["cracker",4],["turkey-pastrami",60]]},
- tray1:{n:"Roast chicken thigh bowl (batch, 1 of 4)",it:[["chicken-thigh",300],["potato",150],["sweet-potato",100],["red-pepper",75],["carrot",50],["red-onion",40],["bulgur-dry",50],["olive-oil",1],["tahini",1],["sriracha",1]],how:"Whole tray: 1.2 kg thighs, 600 g potatoes, 400 g sweet potato, 3 peppers, 2 carrots, 2 red onions, 4 tbsp olive oil, cumin, coriander, garlic, oregano, paprika, lemon. 220°C for 40 min. Turmeric bulgur: 200 g dry. Split in 4."},
- tray2:{n:"Lemon-cumin chicken breast tray (batch, 1 of 4)",it:[["chicken-breast",225],["chickpeas",60],["zucchini",100],["sweet-potato",100],["red-onion",40],["basmati-dry",60],["olive-oil",1],["tahini",1]],how:"Whole tray: 900 g breast, 1 can chickpeas, 3 zucchini, 400 g sweet potato, 2 red onions, 4 tbsp olive oil, lemon, cumin, garlic. 210°C for 25 min. 240 g dry basmati. Split in 4."},
- shak1:{n:"Shakshuka with feta and pita",it:[["egg",4],["red-pepper",80],["red-onion",50],["cherry-tomato",200],["olive-oil",1],["feta-20",50],["pita",1],["cucumber",100]],how:"Soften onion and pepper in oil 6 min, add tomatoes, cumin, paprika, chili 8 min, crack eggs in, lid on 6 min."},
- shak2:{n:"Spinach & feta shakshuka",it:[["egg",4],["spinach",80],["red-pepper",60],["cherry-tomato",200],["olive-oil",1],["feta-20",30],["pita",1]]},
+ tray1:{n:"Roast chicken thigh bowl (batch, 1 of 4)",batch:4,it:[["chicken-thigh",300],["potato",150],["sweet-potato",100],["red-pepper",75],["carrot",50],["red-onion",40],["bulgur-dry",50],["olive-oil",1],["tahini",1],["sriracha",1]],how:"Whole tray: 1.2 kg thighs, 600 g potatoes, 400 g sweet potato, 3 peppers, 2 carrots, 2 red onions, 4 tbsp olive oil, cumin, coriander, garlic, oregano, paprika, lemon. 220°C for 40 min. Turmeric bulgur: 200 g dry. Split in 4."},
+ tray2:{n:"Lemon-cumin chicken breast tray (batch, 1 of 4)",batch:4,it:[["chicken-breast",225],["chickpeas",60],["zucchini",100],["sweet-potato",100],["red-onion",40],["basmati-dry",75],["olive-oil",1],["tahini",1]],how:"Whole tray: 900 g breast, 1 can chickpeas, 3 zucchini, 400 g sweet potato, 2 red onions, 4 tbsp olive oil, lemon, cumin, garlic. 210°C for 25 min. 300 g dry basmati. Split in 4."},
+ shak1:{n:"Shakshuka with feta and pita",it:[["egg",3],["red-pepper",80],["red-onion",50],["cherry-tomato",200],["olive-oil",0.5],["feta-20",40],["pita",1],["cucumber",100]],how:"Soften onion and pepper in oil 6 min, add tomatoes, cumin, paprika, chili 8 min, crack eggs in, lid on 6 min."},
+ shak2:{n:"Spinach & feta shakshuka",it:[["egg",3],["spinach",80],["red-pepper",60],["cherry-tomato",200],["olive-oil",0.5],["feta-20",30],["pita",1],["cucumber",100]]},
  tonno:{n:"Pasta al tonno",it:[["pasta-dry",110],["rio-mare",1],["barilla-basilico",200],["cherry-tomato",100],["spinach",30],["cucumber",150]]},
  ragu:{n:"Beef & red lentil ragù",it:[["beef-lean",150],["red-lentils",40],["crushed-tomato",200],["pasta-dry",90],["olive-oil",0.5]],how:"Brown beef 5 min, add lentils, tomatoes, 150 ml water, oregano; simmer 20 min."},
- tunaSalad:{n:"Tuna & chickpea salad",it:[["rio-mare",1],["chickpeas",120],["romaine",80],["cucumber",100],["cherry-tomato",100],["olive-oil",1],["pita",0.5]]},
+ tunaSalad:{n:"Tuna & chickpea salad",it:[["rio-mare",1],["chickpeas",120],["romaine",80],["cucumber",100],["cherry-tomato",100],["olive-oil",1],["pita",1]]},
  salmon:{n:"Oven salmon, potatoes & broccoli",it:[["salmon",200],["potato",200],["broccoli",150],["olive-oil",1]],how:"Potatoes 220°C 25 min, then add salmon and broccoli at 200°C for 12–14 min. Lemon, oregano."},
- bream:{n:"Sea bream, bulgur & Israeli salad",it:[["sea-bream",220],["bulgur-dry",60],["cucumber",100],["cherry-tomato",100],["olive-oil",1]],how:"Whole fish 220°C for 20 min with lemon and garlic."},
- rotiLunch:{n:"Rotisserie chicken & Israeli salad",it:[["rotisserie",200],["cucumber",100],["cherry-tomato",100],["pita",0.5],["tahini",1]]},
+ bream:{n:"Sea bream, bulgur & Israeli salad",it:[["sea-bream",220],["bulgur-dry",80],["cucumber",100],["cherry-tomato",100],["olive-oil",1]],how:"Whole fish 220°C for 20 min with lemon and garlic."},
+ rotiLunch:{n:"Rotisserie chicken & Israeli salad",it:[["rotisserie",200],["cucumber",100],["cherry-tomato",100],["pita",1],["tahini",1]]},
  rotiRice:{n:"Rotisserie chicken & rice",it:[["rotisserie",200],["basmati-cooked",150],["tahini",1],["sriracha",1]]},
- skewers:{n:"Chicken thigh skewers, salad & bulgur",it:[["chicken-thigh",250],["cucumber",100],["cherry-tomato",100],["red-onion",30],["bulgur-dry",60],["olive-oil",1]]},
- omelette:{n:"Big omelette night",it:[["egg",4],["feta-20",40],["spinach",60],["red-pepper",60],["olive-oil",0.5],["cottage-5",125],["cracker",4]]},
+ skewers:{n:"Chicken thigh skewers, salad & bulgur",it:[["chicken-thigh",250],["cucumber",100],["cherry-tomato",100],["red-onion",30],["bulgur-dry",80],["olive-oil",1],["pita",0.5]]},
+ omelette:{n:"Big omelette night",it:[["egg",4],["feta-20",30],["spinach",60],["red-pepper",60],["cottage-5",125],["cracker",4],["sweet-potato",200]],how:"Cook in a non-stick pan with oil spray."},
  cocoBanana:{n:"GO coconut + banana",it:[["go-coconut",1],["banana",1]]},
  wheyMilk:{n:"Isopure + milk",it:[["isopure",1],["milk-lf",250]]},
  wheyMilkBanana:{n:"Banana + Isopure with milk",it:[["isopure",1],["milk-lf",250],["banana",1]]},
@@ -103,6 +103,7 @@ const R={
  cocoStraw:{n:"GO coconut + strawberries",it:[["go-coconut",1],["strawberries",150]]},
  apple:{n:"Green apple",it:[["green-apple",1]]},
  preSession:{n:"Banana + 2 dates",it:[["banana",1],["date",2]]},
+ datesNuts:{n:"2 dates + almonds",it:[["date",2],["almonds",20]]},
  outGrill:{n:"Dinner out: grill or fish place",est:{kcal:900,p:50,c:60,f:45,fib:8},how:"Skewers or grilled fish, salad, tahini; pick one carb; one drink."},
  outFriday:{n:"Friday dinner, family or out",est:{kcal:900,p:45,c:75,f:40,fib:8},how:"Protein first, one carb portion, salad, easy on dessert."},
  outBrunch:{n:"Brunch out: shakshuka or omelette",est:{kcal:850,p:40,c:65,f:45,fib:7},how:"Salad and one bread; cappuccino."}
@@ -122,28 +123,32 @@ const PROG={
 // Index 0 = Sunday. acts: [kind, minutes, label override]. meals: [slot, recipe | [week1, week2]]
 const DAYS=[
  {d:"Sunday",type:"Recovery + shop + batch cook",t:"rec",acts:[["yoga",30],["walk",45,"Easy walk to the Shuk"]],shop:true,
-  meals:[["Breakfast","bowl"],["Lunch","cottageLunch"],["Snacks","wheyBanana"],["Dinner",["tray1","tray2"]],["Snacks","prozero"]],prep:"Cook the batch tray tonight; box 2 portions for Monday and Tuesday lunch. Boil 4 eggs."},
+  meals:[["Breakfast","bowl"],["Lunch","cottageLunch"],["Snacks","wheyBanana"],["Dinner",["tray1","tray2"]],["Snacks","apple"],["Snacks","nuts"]],prep:"Cook the batch tray tonight; box 2 portions for Monday and Tuesday lunch. Boil 4 eggs."},
  {d:"Monday",type:"Workout A + Abs",t:"train",acts:[["A",55],["C",15],["walk",30]],
-  meals:[["Breakfast","eggs3"],["Lunch",["tray1","tray2"]],["Snacks","cocoBanana"],["Snacks","wheyMilk"],["Dinner",["shak1","shak2"]],["Snacks","prozero"]],prep:"Pack the gym bag; yogurt in the fridge for tomorrow."},
+  meals:[["Breakfast","eggs3"],["Lunch",["tray1","tray2"]],["Snacks","cocoBanana"],["Snacks","preSession"],["Dinner",["shak1","shak2"]],["Snacks","prozero"],["Snacks","apple"]],prep:"Pack the gym bag; yogurt in the fridge for tomorrow."},
  {d:"Tuesday",type:"Workout B + Incline walk",t:"train",acts:[["B",40],["incline",25]],
-  meals:[["Breakfast","oats"],["Lunch",["tray1","tray2"]],["Snacks","crackerSnack"],["Snacks","prozero"],["Dinner",["tonno","ragu"]],["Snacks","cottageHalf"]],prep:"Write tomorrow's Shuk list from the fridge."},
+  meals:[["Breakfast","oats"],["Lunch",["tray1","tray2"]],["Snacks","crackerSnack"],["Snacks","datesNuts"],["Dinner",["tonno","ragu"]],["Snacks","cottageHalf"]],prep:"Write tomorrow's Shuk list from the fridge."},
  {d:"Wednesday",type:"Workout A + Shuk top-up",t:"train",acts:[["A",55],["walk",40]],shop:true,
-  meals:[["Breakfast","bowl"],["Lunch","tunaSalad"],["Snacks","wheyMilkBanana"],["Snacks","crackerSnack"],["Dinner",["salmon","bream"]],["Snacks","goOriginal"]],prep:"Rotisserie chicken covers Thursday and Friday lunch."},
+  meals:[["Breakfast","bowl"],["Lunch","tunaSalad"],["Snacks","wheyMilkBanana"],["Snacks","datesNuts"],["Dinner",["salmon","bream"]],["Snacks","goOriginal"]],prep:"Rotisserie chicken covers Thursday and Friday lunch."},
  {d:"Thursday",type:"Active recovery + dinner out",t:"rec",acts:[["yoga",30],["C",15],["walk",60]],
-  meals:[["Breakfast","eggs2"],["Lunch","rotiLunch"],["Snacks","cocoStraw"],["Snacks","apple"],["Dinner","outGrill"],["Snacks","wheyWater"]],prep:"Check padel plans for tomorrow."},
+  meals:[["Breakfast","eggs2"],["Lunch","rotiLunch"],["Snacks","cocoStraw"],["Snacks","apple"],["Dinner","outGrill"],["Snacks","edamame"]],prep:"Check padel plans for tomorrow."},
  {d:"Friday",type:"Workout A or Padel",t:"train",acts:[["A",50,"Workout A (lighter), or skip if padel"],["padel",90,"Padel (optional)"],["walk",30]],
   meals:[["Breakfast","bowl"],["Lunch","rotiRice"],["Snacks","preSession"],["Snacks","wheyMilkBanana"],["Dinner","outFriday"]],prep:"If padel: switch the day to Very active and have pasta al tonno 2–3 h before."},
  {d:"Saturday",type:"Workout B + Abs + Incline",t:"train",acts:[["B",40],["C",15],["incline",20,"Incline walk (optional) 10% at 5 km/h"]],
-  meals:[["Breakfast","outBrunch"],["Snacks","prozeroBanana"],["Snacks","edamame"],["Dinner",["skewers","omelette"]],["Snacks","wheyMilkBanana"],["Snacks","cottageHalf"]],prep:"Check the fridge and finish tomorrow's Shuk and AM:PM lists."}
+  meals:[["Breakfast","outBrunch"],["Snacks","prozeroBanana"],["Snacks","edamame"],["Snacks","preSession"],["Dinner",["skewers","omelette"]],["Snacks","wheyMilkBanana"],["Snacks","cottageHalf"]],prep:"Check the fridge and finish tomorrow's Shuk and AM:PM lists."}
 ];
 
-// Shopping: entries are strings or [week1, week2] (null = skip that week)
+// Shopping: the list is built from the meals you actually plan (edits, padel and added meals included).
+// SHOP holds only the extras that aren't in any recipe. Store: where each food is bought; pantry = check you have it.
 const SHOP={
- 0:{shuk:[["Chicken thighs 1.2 kg","Chicken breast 900 g + lean ground beef 150 g"],"Potatoes 1 kg","Sweet potatoes 800 g","Red peppers 5","Carrots 4","Red onions 5","Cherry tomatoes 1.5 kg","Cucumbers 8","Romaine 1","Green chilies 3","Lemons 5","Spinach 1 bag",[null,"Zucchini 3"],"Bananas 10","Blueberries + strawberries 2 boxes","Mango or pineapple 1","Green apples 3","Medjool dates 200 g"],
-    ampm:["High-protein yogurts ×8 (3 GO original, 3 PRO Zero, 2 GO coconut)","Tnuva cottage 5% ×3","Eggs ×18","Turkey pastrami 200 g","Feta 20% (Gouda if under 5 slices)","Lactose-free milk 1 L ×2","Pita ×6","Chickpeas can ×1",["Rio Mare tuna ×2, Barilla Basilico, pasta 500 g","Red lentils 500 g, crushed tomatoes, pasta 500 g, Rio Mare ×1"],"Oats, crackers, granola if low","Frozen edamame 1 bag","Electrolytes if padel this week","Coke Zero, mineral water"]},
- 3:{shuk:[["Salmon fillet 200 g","Whole sea bream (denis) ~400 g, cleaned"],"Rotisserie chicken 1",["Broccoli 1","Parsley 1 bunch"],"Cherry tomatoes 500 g","Cucumbers 4","Bananas 5","Berries 1 box","Lemons 2"],
-    ampm:["High-protein yogurts ×4","Cottage 5% ×1","Milk 1 L","Check Isopure scoops left"]}
+ 0:{shuk:["Lemons ×5","Green chilies ×3","Garlic and fresh herbs as needed"],ampm:["Coke Zero, mineral water"]},
+ 3:{shuk:["Lemons ×2","Parsley 1 bunch"],ampm:[]}
 };
+const STORE={shuk:["chicken-thigh","chicken-breast","rotisserie","salmon","sea-bream","beef-lean","potato","sweet-potato","banana","blueberries","strawberries","blackberries","mango","pineapple","green-apple","date","cherry-tomato","cucumber","red-pepper","red-onion","carrot","broccoli","zucchini","spinach","romaine","avocado","almonds","cashews","pistachios"],
+ pantry:["olive-oil","tahini","peanut-butter","honey","chia","sriracha","oats","granola","basmati-dry","bulgur-dry","pasta-dry","red-lentils","butter","isopure","basmati-cooked"]};
+// How foods are sold: grams per piece/pack, for turning grams into "×3".
+const PACK={cucumber:[120,""],"red-pepper":[150,""],"red-onion":[150,""],carrot:[70,""],zucchini:[200,""],broccoli:[350,""],romaine:[300,""],avocado:[170,""],spinach:[200,"200 g bag"],
+ "milk-lf":[1000,"1 L"],"cottage-5":[250,"250 g tub"],chickpeas:[260,"can"],"crushed-tomato":[400,"400 g can"],"barilla-basilico":[400,"400 g jar"],"turkey-pastrami":[200,"200 g pack"],"feta-20":[250,"250 g pack"],edamame:[400,"400 g bag"],blueberries:[125,"125 g box"],strawberries:[250,"250 g box"],blackberries:[125,"125 g box"],rotisserie:[650,"whole chicken"]};
 
 const ANCHOR=[2026,10,29]; // Sunday 29 Nov 2026 starts Week 1
 function weekOf(dt){const a=new Date(ANCHOR[0],ANCHOR[1],ANCHOR[2]);const d=new Date(dt.getFullYear(),dt.getMonth(),dt.getDate());const n=Math.floor(Math.round((d-a)/864e5)/7);return((n%2)+2)%2}
@@ -152,4 +157,4 @@ function macrosOf(f,q){const m=q/(f.unit==="g"?100:1);return{kcal:f.kcal*m,p:f.p
 function recipeMacros(r,foods){const by=foods||FOOD_BY_ID;if(r.est)return{...r.est};return r.it.reduce((a,[id,q])=>{const f=by[id];if(!f)return a;const m=macrosOf(f,q);for(const k in a)a[k]+=m[k];return a},{kcal:0,p:0,c:0,f:0,fib:0})}
 function qtyText(f,q){return f.unit==="g"?(f.id==="milk-lf"?q+" ml":q+" g"):(q+" × "+(f.serving||"serving"))}
 function planFor(dt){const P=DAYS[dt.getDay()],w=weekOf(dt);return{...P,week:w,meals:P.meals.map(([slot,r])=>{const key=Array.isArray(r)?r[w]:r;return{slot,key,r:R[key]}})}}
-if(typeof module!=="undefined")module.exports={FOODS,R,TYPES,PROG,DAYS,SHOP,weekOf,recipeMacros,qtyText,planFor,FOOD_BY_ID,macrosOf};
+if(typeof module!=="undefined")module.exports={FOODS,R,TYPES,PROG,DAYS,SHOP,STORE,PACK,weekOf,recipeMacros,qtyText,planFor,FOOD_BY_ID,macrosOf};

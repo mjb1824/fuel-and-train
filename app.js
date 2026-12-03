@@ -13,7 +13,7 @@ const MK=["kcal","p","c","f","fib"];
 /* ---------- storage ---------- */
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}
-S=Object.assign({planx:{},planw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null},S||{});
+S=Object.assign({planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null},S||{});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -30,8 +30,12 @@ const dtype=d=>dayO(d).type||(dayO(d).padel?"very":DAYS[parse(d).getDay()].t);
 const entries=d=>S.log.filter(e=>e.date===d);
 const tot=d=>entries(d).reduce((a,e)=>{for(const k of MK)a[k]+=+e[k]||0;return a},{kcal:0,p:0,c:0,f:0,fib:0});
 function toast(t,ms){const el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),ms||1800)}
+const workKey=d=>parse(d).getDay()+"_"+weekOf(parse(d));
+const workOver=d=>S.workx[d]||S.workw[workKey(d)]||null;
+const exOf=(d,k)=>{const W=workOver(d);return(W&&W.ex&&W.ex[k])||PROG[k].ex};
 function planOf(d){
   let P=planFor(parse(d));
+  const WO=workOver(d);if(WO&&WO.acts)P={...P,acts:WO.acts,wo:S.workx[d]?"day":"week"};
   if(dayO(d).padel){const acts=[["padel",90,"Padel"],...P.acts.filter(a=>a[0]!=="A"&&a[0]!=="padel")];
     const meals=P.meals.some(m=>m.key==="preSession")?P.meals:[...P.meals,{slot:"Snacks",key:"preSession",r:R.preSession}];
     P={...P,acts,meals,type:P.type.replace(/ or Padel/,"")+" · Padel"}}
@@ -77,9 +81,9 @@ function md(t){
 function ringHTML(d,compact){
   const t=tot(d),goal=TYPES[dtype(d)][1],left=goal-t.kcal,pct=Math.min(1,t.kcal/goal),R_=54,L=2*Math.PI*R_,over=left<0;
   const carbT=Math.round((goal-180*4-85*9)/4);
-  const M=[["Protein","p",170,190,"var(--pro)"],["Carbs","c",carbT,carbT,"var(--carb)"],["Fat","f",70,100,"var(--fat)"],["Fiber","fib",30,38,"var(--fib)"]];
+  const M=[["Protein","p",170,190,"var(--pro)"],["Carbs","c",null,carbT,"var(--carb)"],["Fat","f",70,100,"var(--fat)"],["Fiber","fib",30,38,"var(--fib)"]];
   return `<div class="ringwrap"><div class="ring"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="${R_}" fill="none" stroke="var(--panel)" stroke-width="13"/><circle cx="66" cy="66" r="${R_}" fill="none" stroke="${over?"var(--red)":"var(--green)"}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${L*pct} ${L}" transform="rotate(-90 66 66)"/></svg><div class="c"><b>${Math.abs(r0(left)).toLocaleString()}</b><span>${over?"over":"kcal left"}</span></div></div>
-  <div>${M.map(([n,k,lo,hi,c])=>{const v=t[k],w=Math.min(100,v/(hi*1.15)*100);return `<div class="mac"><div class="l"><span>${n}</span><b>${r0(v)}<span style="color:var(--mute);font-weight:500"> / ${lo===hi?"~"+hi:lo+"–"+hi} g</span></b></div><div class="bar"><i style="width:${w}%;background:${v>hi*1.08?"var(--red)":c}"></i></div></div>`}).join("")}</div></div>
+  <div>${M.map(([n,k,lo,hi,c])=>{const v=t[k],w=Math.min(100,v/(hi*1.15)*100);return `<div class="mac"><div class="l"><span>${n}</span><b>${r0(v)}<span style="color:var(--mute);font-weight:500">${lo==null?" g":" / "+lo+"–"+hi+" g"}</span></b></div><div class="bar"><i style="width:${w}%;background:${lo!=null&&v>hi*1.08?"var(--red)":c}"></i></div></div>`}).join("")}</div></div>
   <div class="eq"><span>Goal <b>${goal.toLocaleString()}</b></span><span>Food <b>${r0(t.kcal).toLocaleString()}</b></span><span>Left <b>${r0(left).toLocaleString()}</b></span></div>
   ${compact?"":`<div class="seg">${Object.entries(TYPES).map(([k,[n,g]])=>`<button data-t="${k}" class="${dtype(d)===k?"on":""}">${n} ${g.toLocaleString()}</button>`).join("")}</div>`}`;
 }
@@ -239,14 +243,20 @@ async function labelFlow(onFood){
     productSheet(validCode(code)?code:null,{product_name:x.name,serving_quantity:x.servingG||"",nutriments:{"energy-kcal_100g":x.kcal,proteins_100g:x.p,carbohydrates_100g:x.c,fat_100g:x.f,fiber_100g:x.fib}},"label",onFood||((f,g)=>addSheet(guessMeal(),f,g)),x.note);
   }catch(e){b.done();aiError(e)}
 }
-function askBar(el){
-  el.innerHTML=`<div class="askh"><h2>Tell Claude</h2>${getKey()?"":'<span class="tag est">set up in More</span>'}</div>
-  <textarea rows="2" placeholder="e.g. 2 eggs, half a cottage and a pita · walked 40 min · weight 88.2"></textarea>
-  <div class="askrow"><button class="pri" data-a="send">Log it</button><button data-a="photo">${CAM} Meal photo</button><button data-a="label">${CAM} Label</button></div>`;
-  const ta=el.querySelector("textarea");
-  el.querySelector('[data-a="send"]').onclick=()=>{const t=ta.value.trim();if(!t)return toast("Type what you ate or did");tellClaude(t).then(()=>{})};
-  el.querySelector('[data-a="photo"]').onclick=async()=>{if(!getKey())return needKey();try{const img=await pickPhoto();tellClaude(ta.value.trim(),img)}catch(e){if(e.message!=="none")toast(e.message)}};
-  el.querySelector('[data-a="label"]').onclick=()=>labelFlow();
+function logSheet(){
+  const has=!!getKey();
+  const h=sheet("Log",`<textarea id="lgT" rows="2" placeholder="Tell Claude: e.g. 2 eggs, half a cottage and a pita · walked 40 min · weight 88.2"></textarea>
+  <button class="pri" id="lgGo" style="width:100%;margin-top:8px">Log it with Claude</button>${has?"":'<p class="note">Claude needs your API key: More → Claude.</p>'}
+  <div class="lgrid"><button data-l="photo">${CAM}<span>Meal photo</span></button><button data-l="label">${CAM}<span>Label photo</span></button><button data-l="scan"><b>▥</b><span>Barcode</span></button>
+  <button data-l="search"><b>⌕</b><span>Search foods</span></button><button data-l="meal"><b>★</b><span>Favourites & recipes</span></button><button data-l="quick"><b>+</b><span>Quick add kcal</span></button></div>`);
+  const ta=h.q("#lgT"),close=()=>{if(typeof vkClose==="function")vkClose();dropOverlay(h)};
+  h.q("#lgGo").onclick=()=>{const t=ta.value.trim();if(!t)return toast("Type what you ate or did");close();tellClaude(t)};
+  h.querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{const l=b.dataset.l,t=ta.value.trim();
+    if(l==="photo"){if(!getKey())return needKey();try{const img=await pickPhoto();close();tellClaude(t,img)}catch(e){if(e.message!=="none")toast(e.message)}return}
+    close();
+    if(l==="label")return labelFlow();
+    if(l==="scan")return scanFlow(f=>addSheet(guessMeal(),f));
+    addSheet(guessMeal(),null,null,l==="search"?"food":l)});
 }
 const CAM='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
@@ -254,28 +264,28 @@ const CAM='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="c
 function today(){
   const d=D(),P=planOf(d),isToday=d===iso(new Date());
   const ban=[];
-  if(isToday&&!S.checks[d])ban.push(`<div class="banner"><span>How are you feeling today? 30-second check-in.</span><button class="sm pri" data-b="check">Check in</button></div>`);
+  if(isToday&&!S.checks[d])ban.push(`<div class="banner"><span>How are you feeling today? 3-tap check-in.</span><button class="sm pri" data-b="check">Check in</button></div>`);
   if(S.log.length>10&&(!S.backupAt||Date.now()-S.backupAt>7*864e5))ban.push(`<div class="banner"><span>Your log is only on this phone. Last backup: ${S.backupAt?new Date(S.backupAt).toLocaleDateString():"never"}.</span><button class="sm" data-b="backup">Back up</button></div>`);
   $("tBanner").innerHTML=ban.join("");
   $("tBanner").querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>b.dataset.b==="check"?go("coach"):$("exp").click());
-  askBar($("tAsk"));
   $("tSummary").innerHTML=ringHTML(d,false);bindSeg($("tSummary"));
-  $("tWork").innerHTML=P.acts.map(([k,min,label])=>{const w=S.works[d+"_"+k];const pr=PROG[k];
-    return `<div class="li"><div><span class="dot" style="background:${COL[k]}"></span><b>${esc(label||pr.n)}</b>${w&&w.done?'<span class="tag ok">done</span>':""}<small>${min} min${pr.note?" · "+esc(pr.note):""}</small>${pr.ex?`<small>${pr.ex.map(ex=>{const s=suggest(k,ex,d);return `${ex[0]} ${s.kg?s.kg+" kg":"BW"} ${ex[2]}×${ex[3]}${s.up?" ↑":""}`}).join(" · ")}${pr.extra?" · "+pr.extra:""}</small>`:""}</div><span></span></div>`}).join("")+
-    `<label class="padel"><input type="checkbox" id="padelT" ${dayO(d).padel?"checked":""}> Playing padel today <span class="note" style="margin:0">(swaps Workout A for padel, very active day, adds the pre-padel snack)</span></label><button style="margin-top:10px;width:100%" id="goTrain">Log training</button>`;
+  $("tWork").innerHTML=P.acts.map(([k,min,label])=>{const w=S.works[d+"_"+k];const pr=PROG[k],ex=pr.ex?exOf(d,k):null;
+    return `<details class="wd"><summary><span class="dot" style="background:${COL[k]}"></span><b>${esc(label||pr.n)}</b>${w&&w.done?'<span class="tag ok">done</span>':""}<span class="note" style="margin:0 0 0 auto;white-space:nowrap">${min} min</span></summary>${ex?`<small>${ex.map(e=>{const s=suggest(k,e,d);return `${esc(e[0])} ${s.kg?s.kg+" kg":"BW"} ${e[2]}×${e[3]}${s.up?" ↑":""}`}).join(" · ")}${pr.extra?" · "+pr.extra:""}</small>`:""}${pr.note?`<small>${esc(pr.note)}</small>`:""}</details>`}).join("")+
+    `${P.wo?`<p class="note">${P.wo==="day"?"Edited for this day.":"Your weekly version."}</p>`:""}<div class="mrow" style="margin-top:8px"><button class="sm" id="woEdit">Edit workouts</button><button class="sm pri" id="goTrain">Log training</button></div><label class="padel"><input type="checkbox" id="padelT" ${dayO(d).padel?"checked":""}> Playing padel today <span class="note" style="margin:0">(swaps Workout A for padel, very active day, adds the pre-padel snack)</span></label>`;
+  $("woEdit").onclick=()=>workEdit(d);
   $("padelT").onchange=e=>{S.days[d]={...dayO(d),padel:e.target.checked};save();render()};
   $("goTrain").onclick=()=>go("train");
   const by=foodById();
   $("tMeals").innerHTML=P.meals.map((m,i)=>{const x=recipeMacros(m.r,by);const le=entries(d).find(e=>e.plan===i);
     return `<div class="li"><div><b>${esc(m.slot)}</b> · ${esc(m.r.n)}${m.r.est?'<span class="tag out">out</span>':""}${m.extra?'<span class="tag ok">added</span>':m.edited?'<span class="tag ai">edited</span>':m.wedited?'<span class="tag ai">my version</span>':""}<small>${m.r.it?m.r.it.map(([id,q])=>by[id]?esc(by[id].name.replace(/,.*$/,""))+" "+qtyText(by[id],q):"").join(", "):esc(m.r.how||"")}</small>${m.r.how&&m.r.it?`<small>${esc(m.r.how)}</small>`:""}<small>${r0(x.kcal)} kcal · ${r0(x.p)} g protein · <button class="linkb" data-me="${i}">Edit meal</button></small></div>${le?`<button class="sm okb" data-ed="${le.id}">✓ ${le.mult&&le.mult!==1?"×"+le.mult:"logged"}</button>`:`<div class="logbtns"><button class="sm" data-log="${i}" data-m="0.5">½</button><button class="sm pri" data-log="${i}" data-m="1">Log</button></div>`}</div>`}).join("")+
-    (()=>{const pt=P.meals.reduce((a,m)=>{const x=recipeMacros(m.r,by);a.k+=x.kcal;a.p+=x.p;return a},{k:0,p:0});const g=TYPES[dtype(d)][1];return `<button class="sm" id="meAdd" style="margin-top:8px">+ Add a meal</button><div class="eq"><span>Plan <b>${r0(pt.k).toLocaleString()} kcal · ${r0(pt.p)} g</b></span><span>Room for extras <b>${Math.max(0,r0(g-pt.k))} kcal</b></span></div>`})();
+    (()=>{const pt=P.meals.reduce((a,m)=>{const x=recipeMacros(m.r,by);a.k+=x.kcal;a.p+=x.p;return a},{k:0,p:0});const g=TYPES[dtype(d)][1];return `<button class="sm" id="meAdd" style="margin-top:8px">+ Add a meal</button><div class="eq"><span>Plan <b>${r0(pt.k).toLocaleString()} kcal · ${r0(pt.p)} g protein</b></span><span>Target <b>${g.toLocaleString()}</b></span></div>`})();
   $("tMeals").querySelectorAll("[data-log]").forEach(b=>b.onclick=()=>{const i=+b.dataset.log,m=P.meals[i];logRecipe(m.r,mealOf(m.slot),i,+b.dataset.m);toast("Logged "+m.r.n);render()});
   $("tMeals").querySelectorAll("[data-me]").forEach(b=>b.onclick=()=>mealEdit(d,+b.dataset.me));
   $("meAdd").onclick=()=>mealEdit(d,null);
   $("tMeals").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const e=S.log.find(x=>x.id===b.dataset.ed);if(e)editSheet(e)});
   leftCard(d);
   shopCard(d);
-  $("tPrep").textContent=P.prep;
+  $("tPrep").innerHTML=P.prep?"<b>Prep for tomorrow:</b> "+esc(P.prep):"";
 }
 function logRecipe(r,meal,planIdx,mult){
   const by=foodById(),x=recipeMacros(r,by),m=mult||1,v={};for(const k of MK)v[k]=x[k]*m;
@@ -295,30 +305,89 @@ function leftCard(d){
   el.querySelectorAll("[data-lf]").forEach(b=>b.onclick=()=>{const x=c[+b.dataset.lf];const h=new Date().getHours();logRecipe(x.r,h<11?"Breakfast":h<16?"Lunch":"Dinner");toast("Logged "+x.r.n);render()});
   $("lfAsk").onclick=()=>coachAsk(`I have about ${r0(kl)} kcal and ${Math.max(0,r0(pl))} g protein left today. What should I eat for the rest of the day? Give 2–3 options using what I usually have at home or can buy nearby, with amounts.`,{fresh:true});
 }
-/* shopping */
+/* shopping: built from the meals actually planned between this shop and the next */
 function nextShop(d){for(let i=0;i<7;i++){const x=addDays(d,i);if(SHOP[parse(x).getDay()])return x}return null}
-function shopLists(sd){
-  const sh=SHOP[parse(sd).getDay()],w=weekOf(parse(sd)),X=S.shopx[sd]||{},hide=X.hide||[];
-  const base=(arr,pre)=>arr.map((x,i)=>{const t=Array.isArray(x)?x[w]:x;return t?{k:pre+i,t}:null}).filter(Boolean);
-  return{shuk:[...base(sh.shuk,"s"),...((X.add||{}).shuk||[])].filter(x=>!hide.includes(x.k)),ampm:[...base(sh.ampm,"a"),...((X.add||{}).ampm||[])].filter(x=>!hide.includes(x.k)),hidden:hide.length};
+function shopWindow(sd){const ds=[sd];for(let i=1;i<7;i++){const x=addDays(sd,i);if(SHOP[parse(x).getDay()])break;ds.push(x)}return ds}
+function shopNeed(sd){
+  const need={},batches={};let padel=false;
+  for(const d of shopWindow(sd)){if(dayO(d).padel)padel=true;
+    for(const m of planOf(d).meals){const r=m.r;if(!r||!r.it)continue;
+      if(r.batch){(batches[r.n]=batches[r.n]||{r,n:0}).n++;continue}
+      for(const[id,q]of r.it)need[id]=(need[id]||0)+q}}
+  for(const{r,n}of Object.values(batches)){const mult=Math.ceil(n/r.batch)*r.batch;for(const[id,q]of r.it)need[id]=(need[id]||0)+q*mult}
+  return{need,padel};
 }
+const gTxt=q=>q>=1000?r1(q/1000)+" kg":Math.ceil(q/50)*50+" g";
+function shopItemText(f,q){
+  const nm=f.name.replace(/\s*\(.*?\)/g,"").replace(/,.*$/,"").trim(),pk=PACK[f.id];
+  if(STORE.pantry.includes(f.id))return nm+" ("+(f.unit==="g"?"~"+gTxt(q):r1(q)+" "+f.serving+(q>1&&!/tbsp|tsp/.test(f.serving)?"s":""))+")";
+  if(f.unit!=="g")return nm+" ×"+Math.ceil(q-1e-9);
+  if(pk){const n=Math.max(1,Math.ceil(q/pk[0]-0.15));return nm+" ×"+n+" ("+(pk[1]||"~"+gTxt(q))+")"}
+  return nm+" "+(f.id==="milk-lf"?r1(q/1000)+" L":gTxt(q));
+}
+function shopLists(sd){
+  const sh=SHOP[parse(sd).getDay()],X=S.shopx[sd]||{},hide=X.hide||[],by=foodById(),{need,padel}=shopNeed(sd);
+  const L={shuk:[],ampm:[],pantry:[]};
+  for(const f of allFoods()){const q=need[f.id];if(!q)continue;const where=STORE.pantry.includes(f.id)?"pantry":STORE.shuk.includes(f.id)?"shuk":"ampm";L[where].push({k:"f-"+f.id,t:shopItemText(f,q)})}
+  sh.shuk.forEach((t,i)=>L.shuk.push({k:"s"+i,t}));sh.ampm.forEach((t,i)=>L.ampm.push({k:"a"+i,t}));
+  if(padel)L.ampm.push({k:"padel",t:"Electrolytes (padel this week)"});
+  for(const w of["shuk","ampm"])L[w].push(...(((X.add||{})[w])||[]));
+  for(const w in L)L[w]=L[w].filter(x=>!hide.includes(x.k));
+  return{...L,hidden:hide.length,days:shopWindow(sd)};
+}
+let shopOpen=false;
 function shopCard(d){
   const sd=nextShop(d),el=$("tShop");if(!sd){el.hidden=true;return}el.hidden=false;
   const L=shopLists(sd),ck=S.shop[sd]||{},when=sd===d?"today":parse(sd).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
+  const n=L.shuk.length+L.ampm.length,left=[...L.shuk,...L.ampm].filter(x=>!ck[x.k]).length,full=shopOpen||sd===d||addDays(d,1)===sd;
+  const span=L.days.length>1?parse(L.days[0]).toLocaleDateString(undefined,{weekday:"short"})+"–"+parse(L.days[L.days.length-1]).toLocaleDateString(undefined,{weekday:"short"}):"";
+  if(!full){el.innerHTML=`<div class="askh" style="margin:0"><div><h2>Shopping · ${esc(when)}</h2><p class="note" style="margin:2px 0 0">${left} of ${n} items to buy, for ${span}</p></div><button class="sm" id="shOpen">Show list</button></div>`;$("shOpen").onclick=()=>{shopOpen=true;render()};return}
   const list=(arr,which)=>arr.map(x=>`<div class="shi ${ck[x.k]?"done":""}"><label><input type="checkbox" data-s="${x.k}" ${ck[x.k]?"checked":""}><span>${esc(x.t)}</span></label><button class="x sm" data-h="${x.k}" data-w="${which}" aria-label="Remove">×</button></div>`).join("")||'<p class="note">Nothing on this list.</p>';
-  el.innerHTML=`<div class="askh"><h2>Shopping · ${esc(when)}</h2><button class="sm" id="shShare">Share</button></div>
+  el.innerHTML=`<div class="askh"><div><h2>Shopping · ${esc(when)}</h2><p class="note" style="margin:2px 0 0">For your meals ${span}, edits included</p></div><button class="sm" id="shShare">Share</button></div>
   <h3 style="margin-top:4px">Shuk</h3><div class="shop">${list(L.shuk,"shuk")}</div><h3 style="margin-top:14px">AM:PM / online</h3><div class="shop">${list(L.ampm,"ampm")}</div>
+  ${L.pantry.length?`<h3 style="margin-top:14px">Check you have</h3><div class="shop">${list(L.pantry,"pantry")}</div>`:""}
   <div class="fixrow"><input id="shNew" placeholder="Add an item"><select id="shWhere" style="width:auto"><option value="shuk">Shuk</option><option value="ampm">AM:PM</option></select><button id="shAdd">Add</button></div>
-  ${L.hidden?`<button class="sm" id="shReset" style="margin-top:8px">Restore ${L.hidden} removed item${L.hidden>1?"s":""}</button>`:""}`;
+  <div class="mrow">${L.hidden?`<button class="sm" id="shReset">Restore ${L.hidden} removed item${L.hidden>1?"s":""}</button>`:""}${shopOpen&&sd!==d&&addDays(d,1)!==sd?'<button class="sm" id="shClose">Hide list</button>':""}</div>`;
   const X=()=>(S.shopx[sd]=S.shopx[sd]||{add:{shuk:[],ampm:[]},hide:[]});
   el.querySelectorAll("[data-s]").forEach(c=>c.onchange=()=>{S.shop[sd]={...(S.shop[sd]||{}),[c.dataset.s]:c.checked};save();c.closest(".shi").classList.toggle("done",c.checked)});
-  el.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const x=X(),k=b.dataset.h;if(k.startsWith("x")){x.add[b.dataset.w]=x.add[b.dataset.w].filter(i=>i.k!==k)}else x.hide=[...(x.hide||[]),k];save();render()});
-  $("shAdd").onclick=()=>{const t=$("shNew").value.trim();if(!t)return;const x=X();x.add=x.add||{shuk:[],ampm:[]};(x.add[$("shWhere").value]=x.add[$("shWhere").value]||[]).push({k:"x"+uid(),t});save();render()};
+  el.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const x=X(),k=b.dataset.h;if(k.startsWith("x")){x.add[b.dataset.w]=(x.add[b.dataset.w]||[]).filter(i=>i.k!==k)}else x.hide=[...(x.hide||[]),k];save();render()});
+  $("shAdd").onclick=()=>{const t=$("shNew").value.trim();if(!t)return;const x=X();x.add=x.add||{shuk:[],ampm:[]};(x.add[$("shWhere").value]=x.add[$("shWhere").value]||[]).push({k:"x"+uid(),t});if(typeof vkClose==="function")vkClose();save();render()};
   if($("shReset"))$("shReset").onclick=()=>{X().hide=[];save();render()};
+  if($("shClose"))$("shClose").onclick=()=>{shopOpen=false;render()};
   $("shShare").onclick=async()=>{const L2=shopLists(sd),c2=S.shop[sd]||{},f=a=>a.filter(x=>!c2[x.k]).map(x=>"• "+x.t).join("\n");
-    const text=`Shopping ${when}\n\nShuk\n${f(L2.shuk)}\n\nAM:PM / online\n${f(L2.ampm)}`;
+    const text=`Shopping ${when}\n\nShuk\n${f(L2.shuk)}\n\nAM:PM / online\n${f(L2.ampm)}`+(L2.pantry.length?`\n\nCheck you have\n${f(L2.pantry)}`:"");
     try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}
     try{await navigator.clipboard.writeText(text);toast("Copied")}catch(e){toast("Could not share")}};
+}
+
+/* ---------- edit the day's workouts ---------- */
+function workEdit(d){
+  const dt=parse(d),wname=dt.toLocaleDateString(undefined,{weekday:"long"}),wk=weekOf(dt),WO=workOver(d);
+  let acts=JSON.parse(JSON.stringify((WO&&WO.acts)||planFor(dt).acts));
+  const ex={};for(const k of Object.keys(PROG))if(PROG[k].ex)ex[k]=JSON.parse(JSON.stringify(exOf(d,k)));
+  const h=sheet("Edit workouts",`<p class="note" style="margin-top:0">${esc(wname)}, week ${wk+1}. Change minutes, remove or add activities, and adjust the exercises.</p><div id="woL"></div>
+    <div class="fixrow"><select id="woK"></select><button id="woAdd">Add</button></div>
+    <label class="rvx"><input type="checkbox" id="woW" ${S.workw[workKey(d)]&&!S.workx[d]?"checked":""}> Use this every ${esc(wname)} of week ${wk+1}</label>
+    <button class="pri" id="woGo" style="width:100%">Save</button>
+    ${WO?'<button class="sm" id="woReset" style="margin-top:10px">Back to the original plan</button>':""}`);
+  const read=()=>{h.querySelectorAll("[data-a]").forEach(x=>{acts[+x.dataset.a][1]=+x.value||0});
+    h.querySelectorAll("[data-xk]").forEach(x=>{const r=ex[x.dataset.xk][+x.dataset.xj],f=x.dataset.xf;r[f==="n"?0:f==="kg"?1:f==="s"?2:3]=f==="n"?x.value:(+x.value||0)})};
+  const draw=()=>{
+    h.q("#woL").innerHTML=acts.map(([k,min,label],i)=>`<div class="woa"><div class="woh"><span class="dot" style="background:${COL[k]}"></span><b>${esc(label||PROG[k].n)}</b><input type="number" inputmode="numeric" data-a="${i}" value="${min}" aria-label="Minutes"><span class="note" style="margin:0">min</span><button class="x" data-ra="${i}" aria-label="Remove">×</button></div>
+      ${PROG[k].ex?`<div class="woex">${ex[k].map((e,j)=>`<div class="wor"><input data-xk="${k}" data-xj="${j}" data-xf="n" value="${esc(e[0])}" aria-label="Exercise"><input type="number" step="0.5" inputmode="decimal" data-xk="${k}" data-xj="${j}" data-xf="kg" value="${e[1]}" aria-label="kg"><input type="number" inputmode="numeric" data-xk="${k}" data-xj="${j}" data-xf="s" value="${e[2]}" aria-label="Sets"><input type="number" inputmode="numeric" data-xk="${k}" data-xj="${j}" data-xf="r" value="${e[3]}" aria-label="Reps"><button class="x" data-rx="${k}" data-rj="${j}" aria-label="Remove exercise">×</button></div>`).join("")}
+      <div class="worh"><span>exercise</span><span>kg</span><span>sets</span><span>reps</span><span></span></div><button class="sm" data-addx="${k}">+ Exercise</button></div>`:""}</div>`).join("")||'<p class="note">Rest day: nothing planned.</p>';
+    h.q("#woK").innerHTML=Object.keys(PROG).filter(k=>!acts.some(a=>a[0]===k)).map(k=>`<option value="${k}">${PROG[k].n}</option>`).join("");
+    h.querySelectorAll("[data-ra]").forEach(b=>b.onclick=()=>{read();acts.splice(+b.dataset.ra,1);draw()});
+    h.querySelectorAll("[data-rx]").forEach(b=>b.onclick=()=>{read();ex[b.dataset.rx].splice(+b.dataset.rj,1);draw()});
+    h.querySelectorAll("[data-addx]").forEach(b=>b.onclick=()=>{read();ex[b.dataset.addx].push(["New exercise",0,3,12]);draw()});
+  };
+  draw();
+  h.q("#woAdd").onclick=()=>{const k=h.q("#woK").value;if(!k)return;read();acts.push([k,PROG[k].time?parseInt(PROG[k].time)||30:30]);draw()};
+  h.q("#woGo").onclick=()=>{read();const used={};for(const[k]of acts)if(ex[k])used[k]=ex[k].filter(e=>String(e[0]).trim()).map(e=>[String(e[0]).trim(),+e[1]||0,Math.max(1,Math.min(4,+e[2]||3)),+e[3]||10]);
+    const o={acts,ex:used};
+    if(h.q("#woW").checked){S.workw[workKey(d)]=o;delete S.workx[d]}else S.workx[d]=o;
+    if(typeof vkClose==="function")vkClose();save();dropOverlay(h);toast("Workouts saved");render()};
+  if(h.q("#woReset"))h.q("#woReset").onclick=()=>{const day=!!S.workx[d];delete S.workx[d];if(!day||(S.workw[workKey(d)]&&confirm("Also stop using your version on every "+wname+"?")))delete S.workw[workKey(d)];save();dropOverlay(h);toast("Back to the plan");render()};
 }
 
 /* ---------- edit a planned meal ---------- */
@@ -374,7 +443,6 @@ function mealEdit(d,i){
 /* ---------- food ---------- */
 function food(){
   const d=D();$("fRing").innerHTML=ringHTML(d,false);bindSeg($("fRing"));
-  askBar($("fAsk"));
   const y=addDays(d,-1);
   $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+e.kcal,0),p=es.reduce((a,e)=>a+e.p,0),ye=entries(y).filter(e=>e.meal===m);
     return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
@@ -385,7 +453,7 @@ function food(){
   $("diary").querySelectorAll("[data-fav]").forEach(b=>b.onclick=()=>{const m=b.dataset.fav,es=entries(d).filter(e=>e.meal===m);const name=prompt("Name this favourite",es.length===1?es[0].name:"My "+m.toLowerCase());if(!name)return;
     S.favs=[{id:uid(),name,entries:es.map(({id,date,ts,plan,meal,...r})=>r)},...S.favs];save();toast("Saved to favourites")});
 }
-$("addBtn").onclick=()=>addSheet(guessMeal());
+$("addBtn").onclick=()=>logSheet();$("fab").onclick=()=>logSheet();
 function guessMeal(){const h=new Date().getHours();return h<11?"Breakfast":h<15?"Lunch":h<18?"Snacks":"Dinner"}
 function editSheet(e){
   const f=e.foodId&&foodById()[e.foodId],byQty=!!(f&&e.qty),mult=e.mult||1;
@@ -409,11 +477,11 @@ function editSheet(e){
   h.q("#eDup").onclick=()=>{const{plan,...r}=e;S.log.push({...r,id:uid(),date:D(),ts:Date.now()});save();dropOverlay(h);toast("Logged again");render()};
   h.q("#eFav").onclick=()=>{const{id,date,ts,plan,meal,...r}=e;S.favs=[{id:uid(),name:e.name,entries:[r]},...S.favs];save();toast("Saved to favourites")};
 }
-function addSheet(meal,preset,presetAmt){
-  let sel=null,mode="food",pickRef=null;
+function addSheet(meal,preset,presetAmt,startMode){
+  let sel=null,mode=startMode||"food",pickRef=null;
   const host=$("sheetHost");
   host.innerHTML=`<div class="sheet" id="sh"><div><div class="sh-h"><h2>Add to <select id="aMeal" style="width:auto;display:inline-block;font-weight:700">${MEALS.map(m=>`<option ${m===meal?"selected":""}>${m}</option>`).join("")}</select></h2><button class="x" id="shX" aria-label="Close">×</button></div>
-  <div class="seg" id="aMode"><button data-m="food" class="on">Foods</button><button data-m="meal">Favourites & meals</button><button data-m="quick">Quick add</button></div>
+  <div class="seg" id="aMode">${[["food","Foods"],["meal","Favourites & meals"],["quick","Quick add"]].map(([m,l])=>`<button data-m="${m}" class="${m===mode?"on":""}">${l}</button>`).join("")}</div>
   <div id="aBody"></div></div></div>`;
   const close=()=>host.innerHTML="";
   $("shX").onclick=close;$("sh").onclick=e=>{if(e.target.id==="sh")close()};
@@ -469,17 +537,24 @@ function train(){
   $("extraK").innerHTML=Object.keys(PROG).filter(k=>!kinds.includes(k)).map(k=>`<option value="${k}">${PROG[k].n}</option>`).join("");
   $("acts").innerHTML=kinds.map(k=>{const w=S.works[d+"_"+k]||{},pr=PROG[k],a=P.acts.find(x=>x[0]===k);
     return `<div class="act" data-k="${k}"><div class="h"><label><input type="checkbox" class="dn" ${w.done?"checked":""}><span><span class="dot" style="background:${COL[k]}"></span>${esc((a&&a[2])||pr.n)}</span></label><input class="mn" type="number" inputmode="numeric" value="${w.minutes??(a?a[1]:30)}" aria-label="Minutes"><span class="note" style="margin:0">min</span></div>
-    ${pr.ex?`${pr.ex.some(ex=>lastSession(k,ex[0],d))?`<button class="sm same" style="margin-top:8px">Fill in same as last time</button>`:""}<div class="sets"><table>${pr.ex.map(ex=>{const[n,kg,s,r]=ex,got=(w.sets||{})[n]||[],sg=suggest(k,ex,d),lr=sg.last||[];return `<tr><td colspan="5" class="exn"><b>${n}</b> <span class="note">${sg.kg?sg.kg+" kg":"BW"} · ${s}×${r}</span><br><span class="sug ${sg.up?"up":""}">${esc(sg.text)}</span></td></tr><tr>${[0,1,2,3].map(i=>i<s?`<td><input data-e="${esc(n)}" data-i="${i}" data-f="kg" type="number" step="0.5" inputmode="decimal" value="${got[i]?.kg??sg.kg}" aria-label="kg"><br><input data-e="${esc(n)}" data-i="${i}" data-f="reps" data-last="${lr[i]?lr[i].reps:""}" data-lkg="${lr[i]?lr[i].kg:""}" type="number" inputmode="numeric" value="${got[i]?.reps??""}" placeholder="${lr[i]?lr[i].reps:r}" aria-label="reps"></td>`:"<td></td>").join("")}<td class="sn">kg<br>reps</td></tr>`}).join("")}</table><p class="note">Grey numbers are last session's reps. Entering reps starts a 90 s rest timer.</p></div>`:""}
-    <button class="sm pri sv" style="margin-top:8px">Save</button></div>`}).join("");
+    ${pr.ex?`${exOf(d,k).some(ex=>lastSession(k,ex[0],d))?`<button class="sm same" style="margin-top:8px">Fill in same as last time</button>`:""}<div class="sets"><table>${exOf(d,k).map(ex=>{const[n,kg,s,r]=ex,got=(w.sets||{})[n]||[],sg=suggest(k,ex,d),lr=sg.last||[];return `<tr><td colspan="5" class="exn"><b>${n}</b> <span class="note">${sg.kg?sg.kg+" kg":"BW"} · ${s}×${r}</span><br><span class="sug ${sg.up?"up":""}">${esc(sg.text)}</span></td></tr><tr>${[0,1,2,3].map(i=>i<s?`<td><input data-e="${esc(n)}" data-i="${i}" data-f="kg" type="number" step="0.5" inputmode="decimal" value="${got[i]?.kg??sg.kg}" aria-label="kg"><br><input data-e="${esc(n)}" data-i="${i}" data-f="reps" data-last="${lr[i]?lr[i].reps:""}" data-lkg="${lr[i]?lr[i].kg:""}" type="number" inputmode="numeric" value="${got[i]?.reps??""}" placeholder="${lr[i]?lr[i].reps:r}" aria-label="reps"></td>`:"<td></td>").join("")}<td class="sn">kg<br>reps</td></tr>`}).join("")}</table><p class="note">Grey numbers are last session's reps. Entering reps for your newest set starts a 90 s rest timer.</p></div>`:""}
+    <p class="note svd">${w.ts?"Saved automatically ✓":"Saves automatically as you type"}</p></div>`}).join("");
   $("acts").querySelectorAll(".act").forEach(el=>{
-    el.querySelector(".sv").onclick=()=>{
-      const k=el.dataset.k,sets={};
+    const k=el.dataset.k;
+    const store=()=>{const sets={};
       el.querySelectorAll("input[data-e]").forEach(i=>{const a=(sets[i.dataset.e]=sets[i.dataset.e]||[]);a[i.dataset.i]=a[i.dataset.i]||{};a[i.dataset.i][i.dataset.f]=i.value===""?null:+i.value});
       for(const n in sets){sets[n]=sets[n].filter(s=>s&&s.reps);if(!sets[n].length)delete sets[n]}
-      S.works[d+"_"+k]={date:d,kind:k,done:el.querySelector(".dn").checked||Object.keys(sets).length>0,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();toast("Saved");render()};
-    el.querySelector(".dn").onchange=()=>el.querySelector(".sv").click();
-    const same=el.querySelector(".same");if(same)same.onclick=()=>{el.querySelectorAll('input[data-f="reps"]').forEach(i=>{if(i.dataset.last){i.value=i.dataset.last;const kg=el.querySelector(`input[data-f="kg"][data-e="${CSS.escape(i.dataset.e)}"][data-i="${i.dataset.i}"]`);if(kg&&i.dataset.lkg)kg.value=i.dataset.lkg}});toast("Filled in. Adjust, then Save")};
-    el.querySelectorAll('input[data-f="reps"]').forEach(i=>i.onchange=()=>{if(i.value)rest(90)});
+      const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked)dn.checked=true;
+      S.works[d+"_"+k]={date:d,kind:k,done:dn.checked,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();
+      el.querySelector(".svd").textContent="Saved automatically ✓"};
+    let tmr=null;const soon=()=>{clearTimeout(tmr);tmr=setTimeout(store,250)};
+    el.querySelectorAll("input[data-e],.mn").forEach(i=>{i.addEventListener("input",soon);i.addEventListener("change",store)});
+    el.querySelector(".dn").onchange=()=>{store();render()};
+    const same=el.querySelector(".same");if(same)same.onclick=()=>{el.querySelectorAll('input[data-f="reps"]').forEach(i=>{if(i.dataset.last){i.value=i.dataset.last;const kg=el.querySelector(`input[data-f="kg"][data-e="${CSS.escape(i.dataset.e)}"][data-i="${i.dataset.i}"]`);if(kg&&i.dataset.lkg)kg.value=i.dataset.lkg}});store();toast("Filled in and saved. Adjust anything that changed.",2600)};
+    el.querySelectorAll('input[data-f="reps"]').forEach(i=>{i.dataset.was=i.value;i.addEventListener("change",()=>{
+      const was=i.dataset.was;i.dataset.was=i.value;if(!i.value||was||d!==iso(new Date()))return;
+      const later=[...el.querySelectorAll(`input[data-f="reps"][data-e="${CSS.escape(i.dataset.e)}"]`)].filter(x=>+x.dataset.i>+i.dataset.i&&x.value);
+      if(!later.length)rest(90)})});
   });
   $("steps").value=dayO(d).steps??"";$("weight").value=S.body[d]??"";$("waist").value=S.waist[d]??"";
 }
@@ -506,19 +581,21 @@ const SIDE=["Nausea","Low appetite","Reflux","Constipation","Tired","Headache"];
 function coach(){
   const d=D(),c=S.checks[d]||{},o=dayO(d);
   const scale=(k,lab,lo,hi)=>`<div class="ck"><span>${lab}</span><div class="seg">${[1,2,3,4,5].map(v=>`<button data-k="${k}" data-v="${v}" class="${c[k]===v?"on":""}">${v}</button>`).join("")}</div><small>${lo} → ${hi}</small></div>`;
-  $("cCheck").innerHTML=`<div class="askh"><h2>Daily check-in</h2>${S.checks[d]?'<span class="tag ok">saved</span>':""}</div>
-  ${scale("energy","Energy","drained","great")}${scale("hunger","Hunger","none","starving")}${scale("sleep","Sleep","bad","great")}${scale("mood","Mood","low","great")}
+  $("cCheck").innerHTML=`<div class="askh"><h2>Daily check-in</h2><span class="tag ok" id="ckSaved" ${S.checks[d]?"":"hidden"}>saved</span></div>
+  ${scale("energy","Energy","drained","great")}${scale("hunger","Hunger","none","starving")}
   <div class="ck"><span>Pain</span><div class="seg">${["None","Mild","Moderate","Bad"].map(v=>`<button data-k="pain" data-v="${v}" class="${(c.pain||"")===v?"on":""}">${v}</button>`).join("")}</div></div>
   <input id="ckWhere" placeholder="Where? e.g. left calf, lower back" value="${esc(c.painWhere||"")}" ${c.pain&&c.pain!=="None"?"":"hidden"} style="margin-top:6px">
+  <details class="ckmore" ${c.sleep||c.mood||c.mj||(c.side||[]).length||c.note?"open":""}><summary>More: sleep, mood, Mounjaro, side effects, note</summary>
+  ${scale("sleep","Sleep","bad","great")}${scale("mood","Mood","low","great")}
   <label class="rvx"><input type="checkbox" id="ckMj" ${c.mj?"checked":""}> Mounjaro dose today</label>
-  <label class="rvx"><input type="checkbox" id="ckPadel" ${o.padel?"checked":""}> Played / playing padel today</label>
   <div class="ck"><span>Side effects</span><div class="seg">${SIDE.map(v=>`<button data-side="${v}" class="${(c.side||[]).includes(v)?"on":""}">${v}</button>`).join("")}</div></div>
-  <textarea id="ckNote" rows="2" placeholder="Anything else? How the workout felt, cravings, stress…" style="margin-top:8px">${esc(c.note||"")}</textarea>
-  <button class="pri" id="ckGo" style="width:100%;margin-top:8px">Save check-in</button>`;
+  <textarea id="ckNote" rows="2" placeholder="Anything else? How the workout felt, cravings, stress…" style="margin-top:8px">${esc(c.note||"")}</textarea></details>
+  <p class="note">Each tap saves straight away.</p>`;
   const cur_={...c,side:[...(c.side||[])]};
-  $("cCheck").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=k==="pain"?b.dataset.v:+b.dataset.v;cur_[k]=cur_[k]===v?undefined:v;$("cCheck").querySelectorAll(`[data-k="${k}"]`).forEach(x=>x.classList.toggle("on",(k==="pain"?x.dataset.v:+x.dataset.v)===cur_[k]));if(k==="pain")$("ckWhere").hidden=!cur_.pain||cur_.pain==="None"});
-  $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on")});
-  $("ckGo").onclick=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),mj:$("ckMj").checked,note:$("ckNote").value.trim(),ts:Date.now()};S.days[d]={...dayO(d),padel:$("ckPadel").checked};save();toast("Check-in saved");render()};
+  const ckSave=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),mj:$("ckMj").checked,note:$("ckNote").value.trim(),ts:Date.now()};save();$("ckSaved").hidden=false};
+  $("cCheck").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=k==="pain"?b.dataset.v:+b.dataset.v;cur_[k]=cur_[k]===v?undefined:v;$("cCheck").querySelectorAll(`[data-k="${k}"]`).forEach(x=>x.classList.toggle("on",(k==="pain"?x.dataset.v:+x.dataset.v)===cur_[k]));if(k==="pain")$("ckWhere").hidden=!cur_.pain||cur_.pain==="None";ckSave()});
+  $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on");ckSave()});
+  $("ckMj").onchange=ckSave;["ckWhere","ckNote"].forEach(id=>{$(id).addEventListener("input",ckSave);$(id).addEventListener("change",ckSave)});
   const ch=S.chat,has=!!getKey();
   $("cCoach").innerHTML=`<div class="askh"><h2>Claude coach</h2>${ch&&ch.view.length?'<button class="sm" id="coNew">New chat</button>':""}</div>
   ${has?"":`<p class="note" style="margin-top:0">Add your API key in More → Claude to use the coach.</p>`}
@@ -727,7 +804,7 @@ $("exp").onclick=async()=>{
 };
 $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(j.app!=="fuel-train")throw 0;
   const ids=new Set(S.log.map(x=>x.id));S.log=[...S.log,...(j.log||[]).filter(x=>!ids.has(x.id))];
-  for(const k of["works","barcodes","days","body","shop","waist","checks","shopx","planx","planw"])S[k]={...(j[k]||{}),...S[k]};
+  for(const k of["works","barcodes","days","body","shop","waist","checks","shopx","planx","planw","workx","workw"])S[k]={...(j[k]||{}),...S[k]};
   const fid=new Set(S.foods.map(x=>x.id));S.foods=[...S.foods,...(j.foods||[]).filter(x=>!fid.has(x.id))];
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
   save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};

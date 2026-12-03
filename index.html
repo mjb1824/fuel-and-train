@@ -128,6 +128,14 @@ button.danger{color:var(--red);border-color:var(--red)}
 .vkopen .toast{bottom:calc(var(--vkh,300px) + 10px);z-index:90}
 .vkfocus{outline:3px solid var(--green);outline-offset:1px}
 @media(prefers-color-scheme:dark){.vk{background:#2b2b2e}.vkr button{background:#6b6b70;color:#fff}.vkr button.fn{background:#47474b}.vkr button.fn.on{background:#9a9aa0}.vkp{background:#1c1c1e;color:#fff}}
+#fab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom));z-index:7;width:58px;height:58px;border-radius:50%;border:0;background:var(--green);color:#fff;font-size:32px;font-weight:400;line-height:1;padding:0;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.vkopen #fab{display:none}
+main{padding-bottom:90px}
+.lgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.lgrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:76px;padding:6px;font-size:13px;line-height:1.2;text-align:center}.lgrid b{font-size:20px;line-height:18px}
+details.wd{padding:9px 0;border-bottom:1px solid var(--line)}details.wd summary{display:flex;align-items:center;gap:4px;cursor:pointer;list-style:none}details.wd summary::-webkit-details-marker{display:none}details.wd summary:after{content:"›";color:var(--mute);margin-left:6px;transition:transform .15s}details.wd[open] summary:after{transform:rotate(90deg)}details.wd small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
+details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight:600;color:var(--green);cursor:pointer}
+.woa{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}.woh{display:flex;align-items:center;gap:6px}.woh b{flex:1}.woh input{width:64px}
+.woex{margin-top:6px}.wor,.worh{display:grid;grid-template-columns:minmax(0,1fr) 62px 40px 44px 28px;gap:4px;margin-top:4px}.wor input{min-height:38px;padding:0 4px;font-size:15px}.wor .x{width:30px;min-height:30px;border:0}.worh{font-size:11px;color:var(--mute);margin:2px 0 6px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 </style>
@@ -142,19 +150,16 @@ button.danger{color:var(--red);border-color:var(--red)}
 <main>
 <section data-tab="today" class="on">
   <div id="tBanner"></div>
-  <div class="card" id="tAsk"></div>
   <div class="card" id="tSummary"></div>
   <div class="card"><h2>Workout</h2><div id="tWork"></div></div>
-  <div class="card"><h2>Meals</h2><div id="tMeals"></div><p class="note">Tap Log (or ½) when you eat a planned meal, ✓ to change the portion, or Edit meal to change what's in it.</p></div>
+  <div class="card"><h2>Meals</h2><div id="tMeals"></div><p class="note" id="tPrep"></p></div>
   <div class="card" id="tLeft" hidden></div>
   <div class="card" id="tShop" hidden></div>
-  <div class="card"><h2>Prep for tomorrow</h2><p id="tPrep" style="margin:0"></p></div>
 </section>
 
 <section data-tab="food">
-  <div class="card" id="fAsk"></div>
   <div class="card" id="fRing"></div>
-  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Diary</h2><button class="pri" id="addBtn">+ Add food</button></div><div id="diary"></div></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Diary</h2><button class="pri" id="addBtn">+ Log</button></div><div id="diary"></div></div>
 </section>
 
 <section data-tab="train">
@@ -184,7 +189,7 @@ button.danger{color:var(--red);border-color:var(--red)}
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
   <div class="card"><h2>Morning reminders</h2><p class="note" style="margin-top:0">Adds a 6:45 calendar alert every day with that day's workout, meals and shopping list. Open in Safari, tap the link, then Add All.</p><a href="plan-reminders.ics" style="display:inline-flex;align-items:center;margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;text-decoration:none">Add reminders to Calendar</a></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 8 · edit meals. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 9 · auto-save, smart shopping, edit workouts. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -197,8 +202,9 @@ button.danger{color:var(--red);border-color:var(--red)}
   <button data-go="trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Trends</button>
   <button data-go="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
 </nav>
+<button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="data.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

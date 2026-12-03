@@ -13,7 +13,7 @@ const MK=["kcal","p","c","f","fib"];
 /* ---------- storage ---------- */
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}
-S=Object.assign({log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null},S||{});
+S=Object.assign({planx:{},planw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null},S||{});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -31,10 +31,14 @@ const entries=d=>S.log.filter(e=>e.date===d);
 const tot=d=>entries(d).reduce((a,e)=>{for(const k of MK)a[k]+=+e[k]||0;return a},{kcal:0,p:0,c:0,f:0,fib:0});
 function toast(t,ms){const el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),ms||1800)}
 function planOf(d){
-  const P=planFor(parse(d));if(!dayO(d).padel)return P;
-  const acts=[["padel",90,"Padel"],...P.acts.filter(a=>a[0]!=="A"&&a[0]!=="padel")];
-  const meals=P.meals.some(m=>m.key==="preSession")?P.meals:[...P.meals,{slot:"Snacks",key:"preSession",r:R.preSession}];
-  return{...P,acts,meals,type:P.type.replace(/ or Padel/,"")+" · Padel"};
+  let P=planFor(parse(d));
+  if(dayO(d).padel){const acts=[["padel",90,"Padel"],...P.acts.filter(a=>a[0]!=="A"&&a[0]!=="padel")];
+    const meals=P.meals.some(m=>m.key==="preSession")?P.meals:[...P.meals,{slot:"Snacks",key:"preSession",r:R.preSession}];
+    P={...P,acts,meals,type:P.type.replace(/ or Padel/,"")+" · Padel"}}
+  const dt=parse(d),X=S.planx[d]||{},wp=dt.getDay()+"_"+P.week+"_";
+  const meals=P.meals.map((m,i)=>{const o=X.m&&X.m[i],w=S.planw[wp+i];return o?{slot:o.slot||m.slot,key:"custom",r:o,edited:true}:w?{slot:w.slot||m.slot,key:"custom",r:w,wedited:true}:m});
+  for(const r of X.extra||[])if(r)meals.push({slot:r.slot||"Snacks",key:"custom",r,extra:true,edited:true});
+  return{...P,meals};
 }
 const mealOf=slot=>MEALS.includes(slot)?slot:"Snacks";
 
@@ -263,9 +267,11 @@ function today(){
   $("goTrain").onclick=()=>go("train");
   const by=foodById();
   $("tMeals").innerHTML=P.meals.map((m,i)=>{const x=recipeMacros(m.r,by);const le=entries(d).find(e=>e.plan===i);
-    return `<div class="li"><div><b>${esc(m.slot)}</b> · ${esc(m.r.n)}${m.r.est?'<span class="tag out">out</span>':""}<small>${m.r.it?m.r.it.map(([id,q])=>by[id]?esc(by[id].name.replace(/,.*$/,""))+" "+qtyText(by[id],q):"").join(", "):esc(m.r.how||"")}</small>${m.r.how&&m.r.it?`<small>${esc(m.r.how)}</small>`:""}<small>${r0(x.kcal)} kcal · ${r0(x.p)} g protein</small></div>${le?`<button class="sm okb" data-ed="${le.id}">✓ ${le.mult&&le.mult!==1?"×"+le.mult:"logged"}</button>`:`<div class="logbtns"><button class="sm" data-log="${i}" data-m="0.5">½</button><button class="sm pri" data-log="${i}" data-m="1">Log</button></div>`}</div>`}).join("")+
-    (()=>{const pt=P.meals.reduce((a,m)=>{const x=recipeMacros(m.r,by);a.k+=x.kcal;a.p+=x.p;return a},{k:0,p:0});const g=TYPES[dtype(d)][1];return `<div class="eq"><span>Plan <b>${r0(pt.k).toLocaleString()} kcal · ${r0(pt.p)} g</b></span><span>Room for extras <b>${Math.max(0,r0(g-pt.k))} kcal</b></span></div>`})();
+    return `<div class="li"><div><b>${esc(m.slot)}</b> · ${esc(m.r.n)}${m.r.est?'<span class="tag out">out</span>':""}${m.extra?'<span class="tag ok">added</span>':m.edited?'<span class="tag ai">edited</span>':m.wedited?'<span class="tag ai">my version</span>':""}<small>${m.r.it?m.r.it.map(([id,q])=>by[id]?esc(by[id].name.replace(/,.*$/,""))+" "+qtyText(by[id],q):"").join(", "):esc(m.r.how||"")}</small>${m.r.how&&m.r.it?`<small>${esc(m.r.how)}</small>`:""}<small>${r0(x.kcal)} kcal · ${r0(x.p)} g protein · <button class="linkb" data-me="${i}">Edit meal</button></small></div>${le?`<button class="sm okb" data-ed="${le.id}">✓ ${le.mult&&le.mult!==1?"×"+le.mult:"logged"}</button>`:`<div class="logbtns"><button class="sm" data-log="${i}" data-m="0.5">½</button><button class="sm pri" data-log="${i}" data-m="1">Log</button></div>`}</div>`}).join("")+
+    (()=>{const pt=P.meals.reduce((a,m)=>{const x=recipeMacros(m.r,by);a.k+=x.kcal;a.p+=x.p;return a},{k:0,p:0});const g=TYPES[dtype(d)][1];return `<button class="sm" id="meAdd" style="margin-top:8px">+ Add a meal</button><div class="eq"><span>Plan <b>${r0(pt.k).toLocaleString()} kcal · ${r0(pt.p)} g</b></span><span>Room for extras <b>${Math.max(0,r0(g-pt.k))} kcal</b></span></div>`})();
   $("tMeals").querySelectorAll("[data-log]").forEach(b=>b.onclick=()=>{const i=+b.dataset.log,m=P.meals[i];logRecipe(m.r,mealOf(m.slot),i,+b.dataset.m);toast("Logged "+m.r.n);render()});
+  $("tMeals").querySelectorAll("[data-me]").forEach(b=>b.onclick=()=>mealEdit(d,+b.dataset.me));
+  $("meAdd").onclick=()=>mealEdit(d,null);
   $("tMeals").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const e=S.log.find(x=>x.id===b.dataset.ed);if(e)editSheet(e)});
   leftCard(d);
   shopCard(d);
@@ -313,6 +319,56 @@ function shopCard(d){
     const text=`Shopping ${when}\n\nShuk\n${f(L2.shuk)}\n\nAM:PM / online\n${f(L2.ampm)}`;
     try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}
     try{await navigator.clipboard.writeText(text);toast("Copied")}catch(e){toast("Could not share")}};
+}
+
+/* ---------- edit a planned meal ---------- */
+function mealEdit(d,i){
+  const P=planOf(d),m=i==null?null:P.meals[i],dt=parse(d),dow=dt.getDay(),wk=weekOf(dt),wname=dt.toLocaleDateString(undefined,{weekday:"long"});
+  const src=m?m.r:{n:"",it:[]},est=!!src.est;
+  let items=(src.it||[]).map(([id,q])=>[id,q]),slot=m?mealOf(m.slot):guessMeal();
+  const by=foodById(),pk=d+"_"+i,wkey=dow+"_"+wk+"_"+i;
+  const unit=f=>f.unit==="g"?(f.id==="milk-lf"?"ml":"g"):esc(f.serving);
+  const h=sheet(m?"Edit meal":"Add a meal to "+(d===iso(new Date())?"today":wname),`
+    <input id="meN" value="${esc(src.n)}" placeholder="Meal name" aria-label="Meal name">
+    <div class="grid2"><label class="lbl">Meal<select id="meS">${MEALS.map(x=>`<option ${x===slot?"selected":""}>${x}</option>`).join("")}</select></label>
+    <label class="lbl">Start from a recipe<select id="meR"><option value="">—</option>${Object.entries(R).filter(([k,r])=>r.it).map(([k,r])=>`<option value="${k}">${esc(r.n)}</option>`).join("")}</select></label></div>
+    ${est?`<p class="note">Eating out: your best estimate.</p><div class="grid2">${[["kcal","kcal"],["p","Protein g"],["c","Carbs g"],["f","Fat g"],["fib","Fiber g"]].map(([k,l])=>`<label class="lbl">${l}<input data-est="${k}" type="number" inputmode="decimal" value="${r0(src.est[k])}"></label>`).join("")}</div>`
+    :`<h3 style="margin-top:12px">Ingredients</h3><div id="meI"></div>
+    <div style="position:relative"><input id="meQ" placeholder="+ Add an ingredient (search)" autocomplete="off" style="margin-top:8px"><div class="results" id="meRes" hidden></div></div>`}
+    <label class="lbl">How to make it (optional)<textarea id="meH" rows="2">${esc(src.how||"")}</textarea></label>
+    <div class="preview" id="meT"></div>
+    ${m&&!m.extra?`<label class="rvx"><input type="checkbox" id="meW"> Use this every ${esc(wname)} of week ${wk+1}, not just this day</label>`:""}
+    <button class="pri" id="meGo" style="width:100%;margin-top:6px">Save</button>
+    <div class="mrow" style="margin-top:10px">${m&&(m.edited||m.wedited)?`<button class="sm" id="meReset">Back to the original plan</button>`:""}${m&&m.extra?`<button class="sm danger" id="meDel">Remove this meal</button>`:""}<button class="sm" id="meFav">☆ Save as favourite</button></div>`);
+  const cur=()=>{if(est){const e={};h.querySelectorAll("[data-est]").forEach(x=>e[x.dataset.est]=+x.value||0);return{n:h.q("#meN").value.trim()||src.n||"My meal",est:e,how:h.q("#meH").value.trim()||undefined}}
+    return{n:h.q("#meN").value.trim()||"My meal",it:items.filter(([id,q])=>by[id]&&q>0),how:h.q("#meH").value.trim()||undefined}};
+  const tot_=()=>{const x=recipeMacros(cur(),by);h.q("#meT").innerHTML=`<b>${r0(x.kcal)} kcal</b> · P ${r0(x.p)} g · C ${r0(x.c)} g · F ${r0(x.f)} g · Fiber ${r0(x.fib)} g`};
+  const drawI=()=>{if(est)return;h.q("#meI").innerHTML=items.map(([id,q],j)=>{const f=by[id];if(!f)return "";const v=macrosOf(f,q);
+      return `<div class="rv" style="grid-template-columns:minmax(0,1fr) auto auto"><div><b>${esc(f.name)}</b><small>${r0(v.kcal)} kcal · P ${r1(v.p)}</small></div><div class="amt"><input type="number" step="any" inputmode="decimal" data-j="${j}" value="${q}" aria-label="Amount of ${esc(f.name)}"><span>${unit(f)}</span></div><button class="x" data-rm="${j}" aria-label="Remove">×</button></div>`}).join("")||'<p class="note">No ingredients yet. Search below to add.</p>';
+    h.querySelectorAll("[data-j]").forEach(x=>x.oninput=()=>{items[+x.dataset.j][1]=+x.value||0;const f=by[items[+x.dataset.j][0]],v=macrosOf(f,items[+x.dataset.j][1]);x.closest(".rv").querySelector("small").textContent=`${r0(v.kcal)} kcal · P ${r1(v.p)}`;tot_()});
+    h.querySelectorAll("[data-rm]").forEach(x=>x.onclick=()=>{items.splice(+x.dataset.rm,1);drawI();tot_()});};
+  drawI();tot_();
+  if(est)h.querySelectorAll("[data-est]").forEach(x=>x.oninput=tot_);
+  else{const q=h.q("#meQ"),res=h.q("#meRes");
+    q.oninput=()=>{const s=q.value.trim().toLowerCase();if(!s){res.hidden=true;return}const fs=allFoods().filter(f=>f.name.toLowerCase().includes(s)).slice(0,8);res.hidden=false;
+      res.innerHTML=fs.map(f=>`<button data-add="${esc(f.id)}">${esc(f.name)}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||'<p class="note" style="padding:8px">No match. Add it in More → My foods.</p>';
+      res.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const f=by[b.dataset.add];items.push([f.id,f.unit==="g"?(f.servingG||100):1]);q.value="";res.hidden=true;drawI();tot_();if(typeof vkClose==="function")vkClose()})};}
+  h.q("#meR").onchange=()=>{const r=R[h.q("#meR").value];if(!r)return;items=r.it.map(([id,q])=>[id,q]);h.q("#meN").value=r.n;h.q("#meH").value=r.how||"";drawI();tot_()};
+  const updLogged=(r,idx)=>{const e=S.log.find(x=>x.date===d&&x.plan===idx);if(!e)return false;const x=recipeMacros(r,by),mu=e.mult||1;
+    Object.assign(e,{name:r.n,items:r.it||null,base:x,meal:mealOf(r.slot||e.meal)});for(const k of MK)e[k]=x[k]*mu;return true};
+  h.q("#meGo").onclick=()=>{const r={...cur(),slot:h.q("#meS").value};
+    if(!est&&!r.it.length)return toast("Add at least one ingredient");
+    const X=(S.planx[d]=S.planx[d]||{m:{},extra:[]});X.m=X.m||{};X.extra=X.extra||[];
+    let idx=i;
+    if(!m){X.extra.push(r);idx=planOf(d).meals.length-1}
+    else if(m.extra){const base=planOf(d).meals.filter(x=>!x.extra).length;X.extra[i-base]=r}
+    else if(h.q("#meW")&&h.q("#meW").checked){S.planw[wkey]=r;delete X.m[i]}
+    else X.m[i]=r;
+    const up=m?updLogged(r,idx):false;save();dropOverlay(h);toast(up?"Saved. Your logged entry was updated too":"Saved");render()};
+  if(h.q("#meReset"))h.q("#meReset").onclick=()=>{if(S.planx[d]&&S.planx[d].m)delete S.planx[d].m[i];if(m.wedited&&confirm("Also stop using your edit on every "+wname+"?"))delete S.planw[wkey];
+    const r=planOf(d).meals[i].r;updLogged(r,i);save();dropOverlay(h);toast("Back to the plan");render()};
+  if(h.q("#meDel"))h.q("#meDel").onclick=()=>{const base=planOf(d).meals.filter(x=>!x.extra).length;S.planx[d].extra.splice(i-base,1);S.log.filter(x=>x.date===d&&x.plan===i).forEach(x=>delete x.plan);save();dropOverlay(h);toast("Removed");render()};
+  h.q("#meFav").onclick=()=>{const r=cur(),x=recipeMacros(r,by);S.favs=[{id:uid(),name:r.n,entries:[{name:r.n,qtyTxt:"1 portion",qtyBase:"1 portion",mult:1,base:x,items:r.it||null,src:r.est?"est":"mix",...x}]},...S.favs];save();toast("Saved to favourites")};
 }
 
 /* ---------- food ---------- */
@@ -671,7 +727,7 @@ $("exp").onclick=async()=>{
 };
 $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(j.app!=="fuel-train")throw 0;
   const ids=new Set(S.log.map(x=>x.id));S.log=[...S.log,...(j.log||[]).filter(x=>!ids.has(x.id))];
-  for(const k of["works","barcodes","days","body","shop","waist","checks","shopx"])S[k]={...(j[k]||{}),...S[k]};
+  for(const k of["works","barcodes","days","body","shop","waist","checks","shopx","planx","planw"])S[k]={...(j[k]||{}),...S[k]};
   const fid=new Set(S.foods.map(x=>x.id));S.foods=[...S.foods,...(j.foods||[]).filter(x=>!fid.has(x.id))];
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
   save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};

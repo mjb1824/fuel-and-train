@@ -676,8 +676,27 @@ $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{c
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
   save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
 
-/* iOS home-screen apps sometimes focus a field without showing the keyboard: focus it directly inside the tap */
-document.addEventListener("touchend",e=>{const el=e.target.closest&&e.target.closest("input:not([type=checkbox]):not([type=file]),textarea");if(el&&!el.disabled&&document.activeElement!==el){el.focus({preventScroll:false})}},{passive:true});
+/* iOS home-screen apps sometimes focus a field without showing the keyboard.
+   1) re-focus inside the tap itself; 2) if the screen didn't shrink for a keyboard, offer the native typing box. */
+const standalone=navigator.standalone===true||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
+const TXT="input:not([type=checkbox]):not([type=file]):not([type=radio]),textarea";
+let kbBase=0,kbTimer=null;
+const vh=()=>window.visualViewport?visualViewport.height:innerHeight;
+function kbChip(el){
+  dropKb();const c=document.createElement("button");c.id="kbChip";c.className="kbchip";c.textContent="Keyboard didn't open? Tap here to type";
+  c.onclick=()=>{const lab=el.getAttribute("aria-label")||(el.closest("label")&&el.closest("label").textContent.trim())||el.placeholder||"Type";
+    const v=prompt(lab.slice(0,80),el.value);dropKb();if(v===null)return;el.value=el.type==="number"?v.replace(",",".").replace(/[^\d.\-]/g,""):v;
+    el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}))};
+  document.body.appendChild(c);setTimeout(dropKb,8000);
+}
+function dropKb(){const c=$("kbChip");if(c)c.remove()}
+document.addEventListener("touchstart",e=>{if(e.target.closest&&e.target.closest(TXT))kbBase=vh()},{passive:true,capture:true});
+document.addEventListener("touchend",e=>{const el=e.target.closest&&e.target.closest(TXT);if(!el||el.disabled||el.readOnly)return;
+  if(document.activeElement===el)el.blur();el.focus();
+  if(!standalone)return;clearTimeout(kbTimer);kbTimer=setTimeout(()=>{if(document.activeElement===el&&vh()>kbBase-120)kbChip(el)},900)},{passive:true});
+document.addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(!(a&&a.matches&&a.matches(TXT)))clearTimeout(kbTimer)},0));
+if(window.visualViewport)visualViewport.addEventListener("resize",()=>{if(vh()<kbBase-120)dropKb()});
+
 /* ---------- render ---------- */
 function render(){header();({today,food,train,coach,trends,more})[tab]()}
 render();

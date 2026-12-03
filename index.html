@@ -116,6 +116,7 @@ button.li.ent{width:100%;text-align:left;border:0;border-bottom:1px solid var(--
 .rh{font-size:12px;font-weight:700;color:var(--mute);padding:8px 10px 4px;text-transform:uppercase;letter-spacing:.04em}.favrow{display:flex;align-items:center}.favrow button[data-fv]{flex:1}.favrow .x{border:0}
 button.danger{color:var(--red);border-color:var(--red)}
 .steps{margin:6px 0 0;padding-left:20px;font-size:14px}.steps li{margin:3px 0}
+.kbchip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));z-index:60;background:var(--green);color:#fff;border:0;border-radius:22px;padding:0 18px;min-height:44px;box-shadow:0 6px 20px rgba(0,0,0,.3);white-space:nowrap}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 </style>
@@ -171,7 +172,7 @@ button.danger{color:var(--red);border-color:var(--red)}
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
   <div class="card"><h2>Morning reminders</h2><p class="note" style="margin-top:0">Adds a 6:45 calendar alert every day with that day's workout, meals and shopping list. Open in Safari, tap the link, then Add All.</p><a href="plan-reminders.ics" style="display:inline-flex;align-items:center;margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;text-decoration:none">Add reminders to Calendar</a></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 5 · keyboard fix. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 6 · keyboard fix 2. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -185,7 +186,7 @@ button.danger{color:var(--red);border-color:var(--red)}
   <button data-go="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>More</button>
 </nav>
 <div id="sheetHost"></div>
-<script src="data.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="data.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

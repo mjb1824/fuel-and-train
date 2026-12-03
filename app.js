@@ -676,6 +676,8 @@ $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{c
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
   save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
 
+/* iOS home-screen apps sometimes focus a field without showing the keyboard: focus it directly inside the tap */
+document.addEventListener("touchend",e=>{const el=e.target.closest&&e.target.closest("input:not([type=checkbox]):not([type=file]),textarea");if(el&&!el.disabled&&document.activeElement!==el){el.focus({preventScroll:false})}},{passive:true});
 /* ---------- render ---------- */
 function render(){header();({today,food,train,coach,trends,more})[tab]()}
 render();

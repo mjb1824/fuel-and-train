@@ -59,15 +59,19 @@ export async function run(env, now) {
     if (!d || !d.sub) continue;
     const L = local(now, d.tz);
     const P = { morning: 9, evening: 21, ...d.prefs };
-    let slot = null, msg = null;
-    if (P.morning !== false && L.hour === +P.morning) { slot = "m"; msg = morningMsg(d, L); }
-    else if (P.evening !== false && L.hour === +P.evening) { slot = "e"; msg = eveningMsg(d, L); }
-    if (!msg) continue;
-    const sk = "sent:" + k.name.slice(4) + ":" + L.date + ":" + slot;
-    if (await env.KV.get(sk)) continue;
-    const r = await sendPush(env, d.sub, msg);
-    await env.KV.put(sk, String(r.status), { expirationTtl: 172800 });
-    if (r.status === 404 || r.status === 410) { d.sub = null; await env.KV.put(k.name, JSON.stringify(d)); }
+    const out = [];
+    if (P.morning !== false && L.hour === +P.morning) {
+      out.push(["m", morningMsg(d, L)]);
+      if (P.mj !== false) out.push(["j", mjMsg(d, L)]);
+    } else if (P.evening !== false && L.hour === +P.evening) out.push(["e", eveningMsg(d, L)]);
+    for (const [slot, msg] of out) {
+      if (!msg) continue;
+      const sk = "sent:" + k.name.slice(4) + ":" + L.date + ":" + slot;
+      if (await env.KV.get(sk)) continue;
+      const r = await sendPush(env, d.sub, msg);
+      await env.KV.put(sk, String(r.status), { expirationTtl: 172800 });
+      if (r.status === 404 || r.status === 410) { d.sub = null; await env.KV.put(k.name, JSON.stringify(d)); break; }
+    }
   }
 }
 
@@ -80,6 +84,14 @@ const prevDay = s => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getU
 const weekday = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 const missedWorkouts = s => (s.planned || []).filter(k => k !== "walk" && !(s.done || []).includes(k));
 const fmt = n => Math.round(n).toLocaleString("en-US");
+const addD = (s, n) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// Injection due today (or up to 2 days overdue) and not logged yet.
+const mjPending = (d, L) => { const due = d.status && d.status.mjDue, s = d.status && d.status.days && d.status.days[L.date];
+  return !!due && L.date >= due && L.date <= addD(due, 2) && !(s && s.mj) ? due : null; };
+export function mjMsg(d, L) {
+  const due = mjPending(d, L); if (!due) return null;
+  return { title: due === L.date ? "Mounjaro day" : "Mounjaro injection overdue", body: due === L.date ? "Your weekly injection is due today. Log it in the app once it's done." : "Your injection was due " + weekday(due) + ". If you've taken it, log it so your week lines up.", tag: "mj", url: APP };
+}
 
 export function morningMsg(d, L, force) {
   const y = prevDay(L.date), s = d.status && d.status.days && d.status.days[y];
@@ -91,16 +103,16 @@ export function morningMsg(d, L, force) {
   }
   const miss = [];
   if (!s.n) miss.push("no food logged");
-  else if (s.target && s.kcal < s.target * 0.6) miss.push(`only ${fmt(s.kcal)} kcal logged (${(s.meals || []).join(", ") || "few meals"})`);
+  else if (s.target && s.kcal < s.target * 0.6 && !s.c) miss.push(`only ${fmt(s.kcal)} kcal logged (${(s.meals || []).join(", ") || "few meals"})`);
   const mw = missedWorkouts(s);
   if (mw.length) miss.push(mw.map(k => NAMES[k] || k).join(" and ") + " not logged");
   if (miss.length) {
     const t = miss.join(" · ");
     return { title: "Yesterday: " + (miss.length > 1 ? "a couple of gaps" : "one gap"), body: t[0].toUpperCase() + t.slice(1) + ". Did you skip it, or just not log it? Tap to fill in " + weekday(y) + ".", tag: "morning", url };
   }
-  const pOk = s.p >= 170;
+  const PT = s.pT || 170, pOk = s.p >= PT;
   const done = (s.done || []).filter(k => k !== "walk").map(k => NAMES[k] || k);
-  const body = `${fmt(s.kcal)} kcal of ${fmt(s.target || 0)} · ${Math.round(s.p)} g protein${pOk ? " ✓" : ` (${170 - Math.round(s.p)} g short)`}${done.length ? " · " + done.join(", ") + " done ✓" : ""}.`;
+  const body = `${fmt(s.kcal)} kcal of ${fmt(s.target || 0)} · ${Math.round(s.p)} g protein${pOk ? " ✓" : ` (${PT - Math.round(s.p)} g short)`}${done.length ? " · " + done.join(", ") + " done ✓" : ""}.`;
   if (d.prefs && d.prefs.summary === false && !force) return null;
   return { title: pOk ? "Yesterday's all logged. Nice." : "Yesterday's logged", body, tag: "morning", url };
 }
@@ -110,10 +122,12 @@ export function eveningMsg(d, L, force) {
   const url = APP + "?d=" + L.date;
   if (!s || !s.n) return { title: "Nothing logged today yet", body: "Tap + and tell Claude what you ate today. It takes a minute.", tag: "evening", url };
   const parts = [];
+  if (mjPending(d, L)) parts.push("Mounjaro injection not logged yet");
+  if (s.c) return parts.length ? { title: "Before the day ends", body: parts[0] + ".", tag: "evening", url } : force ? { title: "Day complete", body: `${fmt(s.kcal)} kcal, ${Math.round(s.p)} g protein. Nice.`, tag: "evening", url } : null;
   const mw = missedWorkouts(s);
   if (mw.length) parts.push(mw.map(k => NAMES[k] || k).join(" and ") + " isn't ticked off yet");
   if ((s.meals || []).length < 3) parts.push("only " + (s.meals || []).join(" and ") + " logged");
-  const pl = 170 - Math.round(s.p || 0);
+  const pl = (s.pT || 170) - Math.round(s.p || 0);
   if (pl > 25) parts.push(pl + " g protein to go");
   if (!parts.length) return force ? { title: "All good today", body: `${fmt(s.kcal)} kcal, ${Math.round(s.p)} g protein logged.`, tag: "evening", url } : null;
   const t = parts.join(" · ");

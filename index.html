@@ -136,6 +136,9 @@ details.wd{padding:9px 0;border-bottom:1px solid var(--line)}details.wd summary{
 details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight:600;color:var(--green);cursor:pointer}
 .woa{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}.woh{display:flex;align-items:center;gap:6px}.woh b{flex:1}.woh input{width:64px}
 .woex{margin-top:6px}.wor,.worh{display:grid;grid-template-columns:minmax(0,1fr) 62px 40px 44px 28px;gap:4px;margin-top:4px}.wor input{min-height:38px;padding:0 4px;font-size:15px}.wor .x{width:30px;min-height:30px;border:0}.worh{font-size:11px;color:var(--mute);margin:2px 0 6px}
+.wrow{display:flex;align-items:center;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}.wrow .note{margin:0 0 0 auto;white-space:nowrap;padding-left:8px}
+.donerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.li small.cov{color:var(--carb);font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 </style>
@@ -169,14 +172,16 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 
 <section data-tab="coach">
   <div class="card" id="cCoach"></div>
+  <div class="card" id="cMj"></div>
   <div class="card" id="cCheck"></div>
 </section>
 
 <section data-tab="trends">
-  <div class="card"><h2 id="calH">Calories</h2><div class="cols" id="calCols"></div><div class="xl" id="calX"></div><p class="note">Dashed line: day's target. Red: over target.</p></div>
-  <div class="card"><h2 id="proH">Protein</h2><div class="cols" id="proCols"></div><div class="xl" id="proX"></div><p class="note">Dashed line: 170 g. Dotted: nothing logged. <span id="streak"></span></p></div>
-  <div class="card"><h2>Weekly averages</h2><div class="tbl" id="weekly"></div><p class="note">Averages use only days with something logged. Sessions exclude walks.</p></div>
+  <div class="card"><h2 id="calH">Calories</h2><div class="cols" id="calCols"></div><div class="xl" id="calX"></div><p class="note">Dashed line: day's target. Red: over target. Faded: not fully logged (doesn't count in averages).</p></div>
+  <div class="card"><h2 id="proH">Protein</h2><div class="cols" id="proCols"></div><div class="xl" id="proX"></div><p class="note">Dashed line: 170 g. Dotted: nothing logged. Faded: not fully logged. <span id="streak"></span></p></div>
+  <div class="card"><h2>Weekly averages</h2><div class="tbl" id="weekly"></div><p class="note">Averages use complete days: days you marked complete, plus past days with at least 60% of the target logged. Sessions exclude walks.</p></div>
   <div class="card"><h2 id="wH">Body weight</h2><div class="fig" id="wFig"></div><p class="note">Dots: weigh-ins. Line: 7-day average.</p></div>
+  <div class="card" id="tgCard"></div>
   <div class="card"><div class="askh"><h2>Progress photos</h2><button class="sm pri" id="phAdd">+ Photo</button></div><div id="photos"></div></div>
   <div class="card"><h2>Training, last 28 days</h2><div class="heat" id="heat"></div><p class="note" id="heatLegend"></p></div>
   <div class="card"><h2>Strength</h2><div id="strength"></div></div>
@@ -189,8 +194,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>Morning reminders</h2><p class="note" style="margin-top:0">Adds a 6:45 calendar alert every day with that day's workout, meals and shopping list. Open in Safari, tap the link, then Add All.</p><a href="plan-reminders.ics" style="display:inline-flex;align-items:center;margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;text-decoration:none">Add reminders to Calendar</a></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 11 · reminders. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 12 · fixes, day complete, Mounjaro log, adaptive targets. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -205,7 +209,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="data.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

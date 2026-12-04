@@ -184,12 +184,13 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 
 <section data-tab="more">
   <div class="card" id="aiCard"></div>
+  <div class="card" id="pushCard" hidden></div>
   <div class="card" id="kbCard"></div>
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
   <div class="card"><h2>Morning reminders</h2><p class="note" style="margin-top:0">Adds a 6:45 calendar alert every day with that day's workout, meals and shopping list. Open in Safari, tap the link, then Add All.</p><a href="plan-reminders.ics" style="display:inline-flex;align-items:center;margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;background:var(--green);color:#fff;font-weight:600;text-decoration:none">Add reminders to Calendar</a></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 9 · auto-save, smart shopping, edit workouts. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 10 · reminders (server pending). Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -204,7 +205,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="data.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

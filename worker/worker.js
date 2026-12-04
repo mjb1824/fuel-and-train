@@ -1,0 +1,160 @@
+// Fuel & Train reminder server: a Cloudflare Worker.
+// The app sends its push address and a short daily summary (counts only: entries logged, kcal, protein,
+// planned vs done workouts). Every hour the Worker checks whether it's reminder time in the user's
+// time zone and sends a Web Push notification. No food names or notes are stored here.
+// Secrets (never in this file): VAPID_PRIVATE (JWK). Plain vars: VAPID_PUBLIC. KV binding: KV.
+
+const ORIGIN = "https://mjb1824.github.io";
+const APP = "https://mjb1824.github.io/fuel-and-train/";
+const NAMES = { A: "Workout A", B: "Workout B", C: "Abs", incline: "Incline walk", yoga: "Yoga", padel: "Padel", walk: "Walk" };
+
+const cors = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, OPTIONS" };
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...cors } });
+
+export default {
+  async fetch(req, env) {
+    if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+    const url = new URL(req.url);
+    if (req.method !== "POST") return json({ ok: true, service: "fuel-train-push" });
+    let b;
+    try { b = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
+    const id = String(b.device || "");
+    if (!/^[a-z0-9]{16,40}$/.test(id) || String(b.secret || "").length < 24) return json({ error: "bad device" }, 400);
+    const key = "dev:" + id;
+    const cur = await env.KV.get(key, "json");
+    if (cur && cur.secret !== b.secret) return json({ error: "auth" }, 403);
+
+    if (url.pathname === "/subscribe") {
+      const s = b.subscription;
+      if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return json({ error: "bad subscription" }, 400);
+      const rec = { ...(cur || {}), secret: b.secret, sub: s, tz: b.tz || "Asia/Jerusalem", prefs: b.prefs || {}, created: (cur && cur.created) || Date.now() };
+      await env.KV.put(key, JSON.stringify(rec));
+      return json({ ok: true });
+    }
+    if (!cur) return json({ error: "not subscribed" }, 404);
+    if (url.pathname === "/status") {
+      cur.status = b.status; cur.seen = Date.now();
+      if (b.prefs) cur.prefs = b.prefs;
+      if (b.tz) cur.tz = b.tz;
+      await env.KV.put(key, JSON.stringify(cur));
+      return json({ ok: true });
+    }
+    if (url.pathname === "/test") {
+      const L = local(new Date(), cur.tz);
+      const m = b.kind === "morning" ? morningMsg(cur, L, true) : b.kind === "evening" ? eveningMsg(cur, L, true) :
+        { title: "Fuel & Train reminders are on", body: "I'll check in at your reminder times if something's missing.", tag: "test", url: APP };
+      const r = await sendPush(env, cur.sub, m);
+      return json({ ok: r.ok, status: r.status, sent: m });
+    }
+    if (url.pathname === "/unsubscribe") { await env.KV.delete(key); return json({ ok: true }); }
+    return json({ error: "not found" }, 404);
+  },
+  async scheduled(event, env, ctx) { ctx.waitUntil(run(env, new Date(event.scheduledTime))); },
+};
+
+export async function run(env, now) {
+  const list = await env.KV.list({ prefix: "dev:" });
+  for (const k of list.keys) {
+    const d = await env.KV.get(k.name, "json");
+    if (!d || !d.sub) continue;
+    const L = local(now, d.tz);
+    const P = { morning: 9, evening: 21, ...d.prefs };
+    let slot = null, msg = null;
+    if (P.morning !== false && L.hour === +P.morning) { slot = "m"; msg = morningMsg(d, L); }
+    else if (P.evening !== false && L.hour === +P.evening) { slot = "e"; msg = eveningMsg(d, L); }
+    if (!msg) continue;
+    const sk = "sent:" + k.name.slice(4) + ":" + L.date + ":" + slot;
+    if (await env.KV.get(sk)) continue;
+    const r = await sendPush(env, d.sub, msg);
+    await env.KV.put(sk, String(r.status), { expirationTtl: 172800 });
+    if (r.status === 404 || r.status === 410) { d.sub = null; await env.KV.put(k.name, JSON.stringify(d)); }
+  }
+}
+
+/* ---------- what to say ---------- */
+export function local(now, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(now).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour };
+}
+const prevDay = s => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+const weekday = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+const missedWorkouts = s => (s.planned || []).filter(k => k !== "walk" && !(s.done || []).includes(k));
+const fmt = n => Math.round(n).toLocaleString("en-US");
+
+export function morningMsg(d, L, force) {
+  const y = prevDay(L.date), s = d.status && d.status.days && d.status.days[y];
+  const url = APP + "?d=" + y;
+  if (!s) {
+    const last = d.seen ? new Date(d.seen) : null;
+    const since = last ? " since " + last.toLocaleDateString("en-GB", { weekday: "long", timeZone: d.tz || "Asia/Jerusalem" }) : "";
+    return { title: "Nothing logged yesterday", body: `I haven't seen any logs${since}. A 1-minute catch-up keeps your trends accurate: tap + and tell Claude what you ate.`, tag: "morning", url };
+  }
+  const miss = [];
+  if (!s.n) miss.push("no food logged");
+  else if (s.target && s.kcal < s.target * 0.6) miss.push(`only ${fmt(s.kcal)} kcal logged (${(s.meals || []).join(", ") || "few meals"})`);
+  const mw = missedWorkouts(s);
+  if (mw.length) miss.push(mw.map(k => NAMES[k] || k).join(" and ") + " not logged");
+  if (miss.length) {
+    const t = miss.join(" · ");
+    return { title: "Yesterday: " + (miss.length > 1 ? "a couple of gaps" : "one gap"), body: t[0].toUpperCase() + t.slice(1) + ". Did you skip it, or just not log it? Tap to fill in " + weekday(y) + ".", tag: "morning", url };
+  }
+  const pOk = s.p >= 170;
+  const done = (s.done || []).filter(k => k !== "walk").map(k => NAMES[k] || k);
+  const body = `${fmt(s.kcal)} kcal of ${fmt(s.target || 0)} · ${Math.round(s.p)} g protein${pOk ? " ✓" : ` (${170 - Math.round(s.p)} g short)`}${done.length ? " · " + done.join(", ") + " done ✓" : ""}.`;
+  if (d.prefs && d.prefs.summary === false && !force) return null;
+  return { title: pOk ? "Yesterday's all logged. Nice." : "Yesterday's logged", body, tag: "morning", url };
+}
+
+export function eveningMsg(d, L, force) {
+  const s = d.status && d.status.days && d.status.days[L.date];
+  const url = APP + "?d=" + L.date;
+  if (!s || !s.n) return { title: "Nothing logged today yet", body: "Tap + and tell Claude what you ate today. It takes a minute.", tag: "evening", url };
+  const parts = [];
+  const mw = missedWorkouts(s);
+  if (mw.length) parts.push(mw.map(k => NAMES[k] || k).join(" and ") + " isn't ticked off yet");
+  if ((s.meals || []).length < 3) parts.push("only " + (s.meals || []).join(" and ") + " logged");
+  const pl = 170 - Math.round(s.p || 0);
+  if (pl > 25) parts.push(pl + " g protein to go");
+  if (!parts.length) return force ? { title: "All good today", body: `${fmt(s.kcal)} kcal, ${Math.round(s.p)} g protein logged.`, tag: "evening", url } : null;
+  const t = parts.join(" · ");
+  return { title: "Before the day ends", body: t[0].toUpperCase() + t.slice(1) + ".", tag: "evening", url };
+}
+
+/* ---------- Web Push: VAPID (RFC 8292) + aes128gcm payload (RFC 8291) ---------- */
+const enc = new TextEncoder();
+export const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+
+async function vapidJWT(env, aud) {
+  const key = await crypto.subtle.importKey("jwk", JSON.parse(env.VAPID_PRIVATE), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const h = b64u(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const c = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: APP })));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(h + "." + c));
+  return h + "." + c + "." + b64u(sig);
+}
+async function hkdf(salt, ikm, info, bytes) {
+  const k = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, k, bytes * 8));
+}
+export async function encrypt(sub, plaintext) {
+  const ua = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+  const as = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", as.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", ua, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, as.privateKey, 256));
+  const ikm = await hkdf(auth, shared, cat(enc.encode("WebPush: info\0"), ua, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
+  const key = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, key, cat(plaintext, new Uint8Array([2]))));
+  const rs = new Uint8Array([0, 0, 16, 0]);
+  return cat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
+}
+export async function sendPush(env, sub, msg) {
+  if (!sub) return { ok: false, status: 0 };
+  const body = await encrypt(sub, enc.encode(JSON.stringify(msg)));
+  const jwt = await vapidJWT(env, new URL(sub.endpoint).origin);
+  return fetch(sub.endpoint, { method: "POST", headers: { Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC}`, TTL: "43200", Urgency: "normal", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" }, body });
+}

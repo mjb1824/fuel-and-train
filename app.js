@@ -14,12 +14,66 @@ const MK=["kcal","p","c","f","fib"];
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}
 S=Object.assign({planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null},S||{});
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}if(typeof pushSync==="function")pushSync()};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const allFoods=()=>[...S.foods,...FOODS.filter(f=>!S.foods.some(x=>x.id===f.id))];
 const foodById=()=>Object.fromEntries(allFoods().map(f=>[f.id,f]));
 const getKey=()=>{try{return localStorage.getItem(KKEY)||""}catch(e){return ""}};
+
+/* ---------- reminders (Web Push via the Fuel & Train Worker; only counts leave the phone) ---------- */
+const PUSH_URL="",VAPID_PUB="",PKEY="fueltrain-push";
+const pushCfg=()=>{try{return JSON.parse(localStorage.getItem(PKEY)||"null")}catch(e){return null}};
+const pushSet=c=>{try{c?localStorage.setItem(PKEY,JSON.stringify(c)):localStorage.removeItem(PKEY)}catch(e){}};
+const pushOK=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>"abcdefghijklmnopqrstuvwxyz0123456789"[b%36]).join("");
+const tzName=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||"Asia/Jerusalem"}catch(e){return "Asia/Jerusalem"}};
+function pushStatus(){const days={},t0=iso(new Date());
+  for(let i=0;i<3;i++){const d=addDays(t0,-i),es=entries(d),t=tot(d);
+    days[d]={n:es.length,kcal:r0(t.kcal),p:r0(t.p),target:TYPES[dtype(d)][1],meals:MEALS.filter(m=>es.some(e=>mealOf(e.meal)===m)),
+      done:Object.values(S.works).filter(w=>w.date===d&&w.done).map(w=>w.kind)};
+    // Only workouts that count as missed: not walks, not "optional" ones, and A is covered by padel on "A or Padel" days.
+    const x=days[d];x.planned=planOf(d).acts.filter(a=>a[0]!=="walk"&&!/optional/i.test(a[2]||"")&&!(a[0]==="A"&&/padel/i.test(a[2]||"")&&x.done.includes("padel"))).map(a=>a[0])}
+  return{days}}
+async function pushPost(path,body,keepalive){return fetch(PUSH_URL+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),keepalive:!!keepalive})}
+let pushT=null;
+function pushSync(delay,keepalive){const c=pushCfg();if(!c||!c.on||!PUSH_URL)return;clearTimeout(pushT);
+  pushT=setTimeout(async()=>{const status=pushStatus(),sig=JSON.stringify([status,c.prefs]);
+    if(sig===c.last&&Date.now()-(c.at||0)<4*36e5)return;
+    try{const r=await pushPost("/status",{device:c.id,secret:c.secret,status,prefs:c.prefs,tz:tzName()},keepalive);
+      if(r.ok){c.last=sig;c.at=Date.now();pushSet(c)}else if(r.status===404){c.on=false;pushSet(c)}}catch(e){}},delay==null?15000:delay)}
+async function pushOn(){
+  if(!PUSH_URL)return toast("Reminders aren't switched on for the app yet",3000);
+  if(!pushOK())return toast(navigator.standalone===false?"Open Fuel & Train from the Home Screen icon to turn on reminders":"This browser can't receive notifications",4000);
+  const perm=await Notification.requestPermission();
+  if(perm!=="granted")return toast("Notifications are blocked. iPhone Settings → Notifications → Fuel & Train → Allow",4500);
+  const b=busy("Turning on reminders…");
+  try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+    if(!sub){const k=Uint8Array.from(atob(VAPID_PUB.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((VAPID_PUB.length+3)%4)),x=>x.charCodeAt(0));sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k})}
+    const old=pushCfg(),c=old&&old.id?old:{id:rnd(24),secret:rnd(40),prefs:{morning:9,evening:21,summary:true}};
+    const r=await pushPost("/subscribe",{device:c.id,secret:c.secret,subscription:sub.toJSON(),tz:tzName(),prefs:c.prefs});
+    if(!r.ok)throw new Error("server "+r.status);
+    c.on=true;c.last=null;pushSet(c);b.done();pushSync(0);toast("Reminders on");render();
+    setTimeout(()=>pushPost("/test",{device:c.id,secret:c.secret}).catch(()=>{}),1500)}
+  catch(e){b.done();toast("Couldn't turn on reminders: "+(e.message||e),4000)}}
+async function pushOff(){const c=pushCfg();if(c)try{await pushPost("/unsubscribe",{device:c.id,secret:c.secret})}catch(e){}
+  try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
+  pushSet(null);toast("Reminders off");render()}
+function pushCard(){const el=$("pushCard");if(!el)return;
+  if(!PUSH_URL){el.hidden=true;return}el.hidden=false;
+  const c=pushCfg(),on=c&&c.on,P=(c&&c.prefs)||{morning:9,evening:21,summary:true};
+  const opt=(v,list)=>`<option value="off"${v===false?" selected":""}>Off</option>`+list.map(h=>`<option value="${h}"${+v===h&&v!==false?" selected":""}>${String(h).padStart(2,"0")}:00</option>`).join("");
+  el.innerHTML=`<h2>Reminders</h2>`+(on?`<p style="margin:0">On for this phone ✓</p>
+    <p class="note" style="margin-top:4px">Morning: checks yesterday. If food or a planned workout wasn't logged, you get a nudge to fill it in. Evening: a heads-up if today is thin on logs or protein. Only counts (entries, kcal, protein, workouts done) are sent to the reminder server, never what you ate.</p>
+    <div class="grid2"><label class="note">Morning check<select id="puM">${opt(P.morning,[7,8,9,10,11])}</select></label><label class="note">Evening check<select id="puE">${opt(P.evening,[18,19,20,21,22])}</select></label></div>
+    <label class="rvx" style="margin-top:8px"><input type="checkbox" id="puS" ${P.summary!==false?"checked":""}> Morning summary even when nothing's missing</label>
+    <div class="mrow"><button class="sm" id="puT">Send a test</button><button class="sm" id="puY">Preview morning</button><button class="sm danger" id="puX">Turn off</button></div>`
+    :`<p class="note" style="margin-top:0">Get a notification when yesterday's food or workout wasn't logged, plus an optional evening heads-up. Works from the Home Screen app (iOS 16.4 or later).</p><button class="pri" id="puOn" style="width:100%">Turn on reminders</button>`);
+  if(!on){$("puOn").onclick=()=>pushOn();return}
+  const upd=()=>{const v=x=>x==="off"?false:+x;c.prefs={morning:v($("puM").value),evening:v($("puE").value),summary:$("puS").checked};pushSet(c);pushSync(0);toast("Saved")};
+  $("puM").onchange=upd;$("puE").onchange=upd;$("puS").onchange=upd;
+  const test=kind=>async()=>{pushSync(0);await new Promise(r=>setTimeout(r,800));try{const r=await pushPost("/test",{device:c.id,secret:c.secret,kind});const j=await r.json();toast(j.ok?"Sent. It should arrive in a few seconds":"Couldn't send ("+(j.status||j.error)+")",3000)}catch(e){toast("No connection",2500)}};
+  $("puT").onclick=test();$("puY").onclick=test("morning");$("puX").onclick=()=>{if(confirm("Turn off reminders on this phone?"))pushOff()}}
 
 /* ---------- state ---------- */
 let cur=new Date();cur=new Date(cur.getFullYear(),cur.getMonth(),cur.getDate());
@@ -780,7 +834,7 @@ function more(){
   if(k){$("aiDel").onclick=()=>{if(!confirm("Remove the API key from this phone?"))return;try{localStorage.removeItem(KKEY)}catch(e){}render()};
     $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}}}
   else $("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
-  kbSettings();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
+  kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
   $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
   $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.foods=S.foods.filter(f=>f.id!==b.dataset.rm);for(const c in S.barcodes)if(S.barcodes[c]===b.dataset.rm)delete S.barcodes[c];save();render()});
 }
@@ -901,7 +955,10 @@ function kbSettings(){const el=$("kbCard");if(!el)return;
 
 /* ---------- render ---------- */
 function render(){header();({today,food,train,coach,trends,more})[tab]()}
-render();
+{const q=new URLSearchParams(location.search).get("d");if(q&&/^\d{4}-\d{2}-\d{2}$/.test(q)){cur=parse(q);history.replaceState(null,"",location.pathname)}}
+render();pushSync(2000);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pushSync(0,true);else pushSync(1500)});
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=new Date();if(iso(t)!==D()&&tab==="today"){cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()}}});
 if("serviceWorker" in navigator){
   addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{}));

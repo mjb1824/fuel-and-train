@@ -11,9 +11,10 @@ const DIR = path.dirname(new URL(import.meta.url).pathname);
 const API = "https://api.cloudflare.com/client/v4";
 const auth = { Authorization: "Bearer " + (process.env.CF_API_TOKEN || "injected-by-proxy") };
 
-async function cf(method, p, body, headers = {}) {
+async function cf(method, p, body, headers = {}, tries = 0) {
   const r = await fetch(API + p, { method, headers: { ...auth, ...(body && !(body instanceof FormData) ? { "content-type": "application/json" } : {}), ...headers }, body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
+  if (r.status === 429 && tries < 6) { await new Promise(res => setTimeout(res, 15000 * (tries + 1))); return cf(method, p, body, headers, tries + 1); }
   if (!j.success) throw new Error(`${method} ${p} → ${r.status} ${JSON.stringify(j.errors || j).slice(0, 300)}`);
   return j.result;
 }
@@ -52,14 +53,14 @@ fd.append("worker.js", new Blob([fs.readFileSync(path.join(DIR, "worker.js"))], 
 await cf("PUT", `/accounts/${A}/workers/scripts/${NAME}`, fd);
 console.log("Script uploaded");
 
-await cf("PUT", `/accounts/${A}/workers/scripts/${NAME}/schedules`, [{ cron: "0 * * * *" }]);
-console.log("Hourly schedule set");
 
 // workers.dev address
 let sub = null;
 try { sub = (await cf("GET", `/accounts/${A}/workers/subdomain`)).subdomain; } catch (e) {}
 if (!sub) { sub = "fueltrain-" + Math.random().toString(36).slice(2, 8); await cf("PUT", `/accounts/${A}/workers/subdomain`, { subdomain: sub }); }
 await cf("POST", `/accounts/${A}/workers/scripts/${NAME}/subdomain`, { enabled: true, previews_enabled: false });
+await cf("PUT", `/accounts/${A}/workers/scripts/${NAME}/schedules`, [{ cron: "0 * * * *" }]);
+console.log("Hourly schedule set");
 const url = `https://${NAME}.${sub}.workers.dev`;
 console.log("Live at:", url);
 

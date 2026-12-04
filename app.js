@@ -22,7 +22,7 @@ const foodById=()=>Object.fromEntries(allFoods().map(f=>[f.id,f]));
 const getKey=()=>{try{return localStorage.getItem(KKEY)||""}catch(e){return ""}};
 
 /* ---------- reminders (Web Push via the Fuel & Train Worker; only counts leave the phone) ---------- */
-const PUSH_URL="",VAPID_PUB="",PKEY="fueltrain-push";
+const PUSH_URL="https://fuel-train-push.fueltrain-sanudp.workers.dev",VAPID_PUB="BDyMz4VMtpXkKM8gv062TQnPScN_Ef2ZJgmbCFIGnnN_OtyBYG3N3aHhqa_TLNjKxVlUSGrAUM7pjbrxTdMR8zU",PKEY="fueltrain-push";
 const pushCfg=()=>{try{return JSON.parse(localStorage.getItem(PKEY)||"null")}catch(e){return null}};
 const pushSet=c=>{try{c?localStorage.setItem(PKEY,JSON.stringify(c)):localStorage.removeItem(PKEY)}catch(e){}};
 const pushOK=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;

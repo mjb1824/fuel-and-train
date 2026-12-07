@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* SENSA design tokens. Brand colours are mirrored in src/config/brand.ts. */
+@theme {
+  --color-ivory: #faf7f2;
+  --color-cream: #f1e9df;
+  --color-lavender: #c2afca;
+  --color-lavender-soft: #e7dfeb;
+  --color-plum: #785e72;
+  --color-aubergine: #49384b;
+  --color-aubergine-deep: #3a2c3c;
+  --color-terracotta: #cb9785;
+  --color-terracotta-soft: #f1ddd5;
+  --color-sage: #a7b5a0;
+  --color-sage-soft: #e1e7dd;
+  --color-ink: #302a30;
+  --color-muted: #665e65; /* darkened from #746B73 for 4.5:1+ on cream */
+  --color-line: #e4dbd0;
+  --color-danger: #9b2c2c;
+  --color-success: #3f5e3a;
+
+  --font-display: "Cormorant Garamond", ui-serif, Georgia, serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-card: 1.5rem;
+  --shadow-soft: 0 1px 2px rgb(48 42 48 / 0.04), 0 8px 24px -12px rgb(73 56 75 / 0.18);
+}
+
+@layer base {
+  html {
+    background: var(--color-ivory);
+    color: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  p { text-wrap: pretty; }
+
+  /* Visible, consistent focus for keyboard users (WCAG 2.4.7 / 2.4.11). */
+  :focus-visible {
+    outline: 3px solid var(--color-aubergine);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  .on-dark :focus-visible { outline-color: var(--color-cream); }
+
+  ::selection { background: var(--color-lavender); color: var(--color-ink); }
+
+  summary { cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+@layer components {
+  .eyebrow {
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--color-plum);
+  }
+  .prose-sensa p { margin-block: 0.9em; }
+  .prose-sensa ul { list-style: disc; padding-inline-start: 1.25rem; }
+  .prose-sensa li { margin-block: 0.35em; }
+  .grain {
+    background-image: radial-gradient(rgb(73 56 75 / 0.05) 1px, transparent 1px);
+    background-size: 3px 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes sensa-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -8px, 0) rotate(2deg); }
+}
+.animate-float { animation: sensa-float 12s ease-in-out infinite; }
+
+@keyframes sensa-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-fade-up { animation: sensa-fade-up 0.6s ease-out both; }

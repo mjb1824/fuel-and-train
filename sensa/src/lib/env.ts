@@ -15,7 +15,8 @@ const explicitDemo = bool(process.env.SENSA_DEMO_MODE);
 export const env = {
   demoMode: explicitDemo || (!hasProductionDb && process.env.NODE_ENV !== "production"),
   databaseUrl: process.env.DATABASE_URL,
-  dataDir: process.env.SENSA_DATA_DIR ?? ".data/pglite",
+  // Serverless hosts (e.g. Vercel) only allow writing to /tmp; the demo database is then temporary.
+  dataDir: process.env.SENSA_DATA_DIR ?? (process.env.VERCEL ? "/tmp/sensa-pglite" : ".data/pglite"),
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   sessionSecret: process.env.SESSION_SECRET,

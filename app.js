@@ -357,19 +357,7 @@ function today(){
   $("woEdit").onclick=()=>workEdit(d);
   $("woAddT").onclick=()=>addWorkout(d);
   $("goTrain").onclick=()=>go("train");
-  const by=foodById();
-  const ps=planState(d,P);
-  $("tMeals").innerHTML=P.meals.map((m,i)=>{const x=recipeMacros(m.r,by);const le=ps[i].linked,cov=ps[i].covered;
-    return `<div class="li"><div><b>${esc(m.slot)}</b> · ${esc(m.r.n)}${m.r.est?'<span class="tag out">out</span>':""}${m.extra?'<span class="tag ok">added</span>':m.edited?'<span class="tag ai">edited</span>':m.wedited?'<span class="tag ai">my version</span>':""}<small>${m.r.it?m.r.it.map(([id,q])=>by[id]?esc(by[id].name.replace(/,.*$/,""))+" "+qtyText(by[id],q):"").join(", "):esc(m.r.how||"")}</small>${m.r.how&&m.r.it?`<small>${esc(m.r.how)}</small>`:""}<small>${r0(x.kcal)} kcal · ${r0(x.p)} g protein · <button class="linkb" data-me="${i}">Edit meal</button></small>${cov?`<small class="cov">You logged other food for ${esc(mealOf(m.slot))}. Only tap Log if you also ate this.</small>`:""}</div>${le?`<button class="sm okb" data-ed="${le.id}">✓ ${le.mult&&le.mult!==1?"×"+le.mult:"logged"}</button>`:`<div class="logbtns"><button class="sm" data-log="${i}" data-m="0.5">½</button><button class="sm ${cov?"":"pri"}" data-log="${i}" data-m="1">Log</button></div>`}</div>`}).join("")+
-    (()=>{const pt=P.meals.reduce((a,m)=>{const x=recipeMacros(m.r,by);a.k+=x.kcal;a.p+=x.p;return a},{k:0,p:0});const g=goalOf(d);return `<button class="sm" id="meAdd" style="margin-top:8px">+ Add a meal</button><div class="eq"><span>Plan <b>${r0(pt.k).toLocaleString()} kcal · ${r0(pt.p)} g protein</b></span><span>Target <b>${g.toLocaleString()}</b></span></div>${doneRow(d)}`})();
-  $("tMeals").querySelectorAll("[data-log]").forEach(b=>b.onclick=()=>{const i=+b.dataset.log,m=P.meals[i];logRecipe(m.r,mealOf(m.slot),m.pid,+b.dataset.m);toast("Logged "+m.r.n);render()});
-  bindDone($("tMeals"),d);
-  $("tMeals").querySelectorAll("[data-me]").forEach(b=>b.onclick=()=>mealEdit(d,+b.dataset.me));
-  $("meAdd").onclick=()=>mealEdit(d,null);
-  $("tMeals").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const e=S.log.find(x=>x.id===b.dataset.ed);if(e)editSheet(e)});
-  leftCard(d);
   shopCard(d);
-  $("tPrep").innerHTML=P.prep?"<b>Prep for tomorrow:</b> "+esc(P.prep):"";
 }
 // "Day complete": tells averages and reminders that this day is fully logged.
 function doneRow(d){if(d>iso(new Date())||!entries(d).length)return "";
@@ -382,28 +370,6 @@ function logRecipe(r,meal,planIdx,mult){
   const e=S.log[S.log.length-1];if(m!==1)e.qtyTxt=portionTxt(m);save();
 }
 const portionTxt=m=>(m===0.5?"½":m===1.5?"1½":m===0.75?"¾":m===1.25?"1¼":r1(m))+" portion"+(m>1?"s":"");
-function leftCard(d){
-  const el=$("tLeft"),t=tot(d),g=goalOf(d),P=planOf(d),by=foodById();
-  if(d!==iso(new Date())||t.kcal<=0||dayDone(d)){el.hidden=true;return}
-  const ps=planState(d,P),rest=P.meals.filter((m,i)=>!ps[i].linked&&!ps[i].covered);
-  const rp=rest.reduce((a,m)=>{const x=recipeMacros(m.r,by);a.k+=x.kcal;a.p+=x.p;return a},{k:0,p:0});
-  const gap=g-t.kcal-rp.k,pl=P_MIN-t.p-rp.p;
-  if(Math.abs(gap)<250&&pl<=15){el.hidden=true;return}
-  el.hidden=false;
-  const restTxt=rest.length?`After the rest of your plan (${rest.length} meal${rest.length>1?"s":""}, ${r0(rp.k).toLocaleString()} kcal)`:"With your plan all logged";
-  let msg,c=[];
-  if(gap<=-250){const big=rest.map(m=>({m,k:recipeMacros(m.r,by).kcal})).sort((a,b)=>b.k-a.k)[0];
-    msg=`${restTxt} you'd be about <b>${r0(-gap).toLocaleString()} kcal over</b> your ${g.toLocaleString()} target.`+(big?` Having half of ${esc(big.m.r.n)} saves about ${r0(big.k/2)} kcal.`:"");}
-  else{const inPlan=new Set(P.meals.map(m=>m.r.n)),eaten=new Set(entries(d).map(e=>e.name)),room=Math.max(gap,0);
-    msg=gap>=250?`${restTxt} you'd still have <b>${r0(gap).toLocaleString()} kcal</b> to go${pl>15?` and be <b>${r0(pl)} g short on protein</b>`:""}.`:`${restTxt} your calories land on target, but you'd be <b>${r0(pl)} g short on protein</b> (goal ${P_MIN} g).`;
-    c=Object.values(R).filter(r=>r.it&&!r.batch&&!inPlan.has(r.n)&&!eaten.has(r.n)).map(r=>({r,x:recipeMacros(r,by)})).filter(c=>c.x.kcal>100&&c.x.kcal<=Math.max(room+100,pl>15?350:0))
-      .map(c=>({...c,s:(pl>15?Math.abs(pl-c.x.p)*8:0)+Math.abs(Math.min(room,900)-c.x.kcal)*(gap>=250?0.35:0.05)})).sort((a,b)=>a.s-b.s).slice(0,3)}
-  el.innerHTML=`<h2>Rest of today</h2><p style="margin:0">${msg}</p>
-  ${c.length?`<p class="note">Fits from your recipes:</p>${c.map((x,i)=>`<div class="li"><div>${esc(x.r.n)}<small>${r0(x.x.kcal)} kcal · ${r0(x.x.p)} g protein</small></div><button class="sm pri" data-lf="${i}">Log</button></div>`).join("")}`:""}
-  <button id="lfAsk" style="width:100%;margin-top:8px">Ask Claude what to eat</button>`;
-  el.querySelectorAll("[data-lf]").forEach(b=>b.onclick=()=>{const x=c[+b.dataset.lf];logRecipe(x.r,guessMeal());toast("Logged "+x.r.n);render()});
-  $("lfAsk").onclick=()=>coachAsk(`I've logged ${r0(t.kcal)} kcal and ${r0(t.p)} g protein today (target ${g} kcal, ${P_MIN} g protein). Still planned: ${rest.map(m=>m.r.n).join(", ")||"nothing"}. What should I eat for the rest of the day? Give 2–3 options using what I usually have at home or can buy nearby, with amounts.`,{fresh:true});
-}
 /* shopping: built from the meals actually planned between this shop and the next */
 function nextShop(d){for(let i=0;i<7;i++){const x=addDays(d,i);if(SHOP[parse(x).getDay()])return x}return null}
 function shopWindow(sd){const ds=[sd];for(let i=1;i<7;i++){const x=addDays(sd,i);if(SHOP[parse(x).getDay()])break;ds.push(x)}return ds}
@@ -434,25 +400,22 @@ function shopLists(sd){
   for(const w in L)L[w]=L[w].filter(x=>!hide.includes(x.k));
   return{...L,hidden:hide.length,days:shopWindow(sd)};
 }
-let shopOpen=false;
 function shopCard(d){
-  const sd=nextShop(d),el=$("tShop");if(!sd){el.hidden=true;return}el.hidden=false;
+  const sd=nextShop(d),el=$("tShop");if(!sd||(sd!==d&&addDays(d,1)!==sd)){el.hidden=true;return}el.hidden=false;
   const L=shopLists(sd),ck=S.shop[sd]||{},when=sd===d?"today":parse(sd).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
-  const n=L.shuk.length+L.ampm.length,left=[...L.shuk,...L.ampm].filter(x=>!ck[x.k]).length,full=shopOpen||sd===d||addDays(d,1)===sd;
+  const n=L.shuk.length+L.ampm.length,left=[...L.shuk,...L.ampm].filter(x=>!ck[x.k]).length;
   const span=L.days.length>1?parse(L.days[0]).toLocaleDateString(undefined,{weekday:"short"})+"–"+parse(L.days[L.days.length-1]).toLocaleDateString(undefined,{weekday:"short"}):"";
-  if(!full){el.innerHTML=`<div class="askh" style="margin:0"><div><h2>Shopping · ${esc(when)}</h2><p class="note" style="margin:2px 0 0">${left} of ${n} items to buy, for ${span}</p></div><button class="sm" id="shOpen">Show list</button></div>`;$("shOpen").onclick=()=>{shopOpen=true;render()};return}
   const list=(arr,which)=>arr.map(x=>`<div class="shi ${ck[x.k]?"done":""}"><label><input type="checkbox" data-s="${x.k}" ${ck[x.k]?"checked":""}><span>${esc(x.t)}</span></label><button class="x sm" data-h="${x.k}" data-w="${which}" aria-label="Remove">×</button></div>`).join("")||'<p class="note">Nothing on this list.</p>';
   el.innerHTML=`<div class="askh"><div><h2>Shopping · ${esc(when)}</h2><p class="note" style="margin:2px 0 0">For your meals ${span}, edits included</p></div><button class="sm" id="shShare">Share</button></div>
   <h3 style="margin-top:4px">Shuk</h3><div class="shop">${list(L.shuk,"shuk")}</div><h3 style="margin-top:14px">AM:PM / online</h3><div class="shop">${list(L.ampm,"ampm")}</div>
   ${L.pantry.length?`<h3 style="margin-top:14px">Check you have</h3><div class="shop">${list(L.pantry,"pantry")}</div>`:""}
   <div class="fixrow"><input id="shNew" placeholder="Add an item"><select id="shWhere" style="width:auto"><option value="shuk">Shuk</option><option value="ampm">AM:PM</option></select><button id="shAdd">Add</button></div>
-  <div class="mrow">${L.hidden?`<button class="sm" id="shReset">Restore ${L.hidden} removed item${L.hidden>1?"s":""}</button>`:""}${shopOpen&&sd!==d&&addDays(d,1)!==sd?'<button class="sm" id="shClose">Hide list</button>':""}</div>`;
+  <div class="mrow">${L.hidden?`<button class="sm" id="shReset">Restore ${L.hidden} removed item${L.hidden>1?"s":""}</button>`:""}</div>`;
   const X=()=>(S.shopx[sd]=S.shopx[sd]||{add:{shuk:[],ampm:[]},hide:[]});
   el.querySelectorAll("[data-s]").forEach(c=>c.onchange=()=>{S.shop[sd]={...(S.shop[sd]||{}),[c.dataset.s]:c.checked};save();c.closest(".shi").classList.toggle("done",c.checked)});
   el.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const x=X(),k=b.dataset.h;if(k.startsWith("x")){x.add[b.dataset.w]=(x.add[b.dataset.w]||[]).filter(i=>i.k!==k)}else x.hide=[...(x.hide||[]),k];save();render()});
   $("shAdd").onclick=()=>{const t=$("shNew").value.trim();if(!t)return;const x=X();x.add=x.add||{shuk:[],ampm:[]};(x.add[$("shWhere").value]=x.add[$("shWhere").value]||[]).push({k:"x"+uid(),t});if(typeof vkClose==="function")vkClose();save();render()};
   if($("shReset"))$("shReset").onclick=()=>{X().hide=[];save();render()};
-  if($("shClose"))$("shClose").onclick=()=>{shopOpen=false;render()};
   $("shShare").onclick=async()=>{const L2=shopLists(sd),c2=S.shop[sd]||{},f=a=>a.filter(x=>!c2[x.k]).map(x=>"• "+x.t).join("\n");
     const text=`Shopping ${when}\n\nShuk\n${f(L2.shuk)}\n\nAM:PM / online\n${f(L2.ampm)}`+(L2.pantry.length?`\n\nCheck you have\n${f(L2.pantry)}`:"");
     try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}

@@ -34,7 +34,7 @@ function pushStatus(){const days={},t0=iso(new Date());
     days[d]={n:es.length,kcal:r0(t.kcal),p:r0(t.p),target:goalOf(d),meals:MEALS.filter(m=>es.some(e=>mealOf(e.meal)===m)),
       done:Object.values(S.works).filter(w=>w.date===d&&w.done).map(w=>w.kind),c:dayDone(d)?1:0,pT:P_MIN,mj:S.mj[d]?1:0};
     // Only workouts that count as missed: not walks, not "optional" ones, and A is covered by padel on "A or Padel" days.
-    const x=days[d];x.planned=planOf(d).acts.filter(a=>a[0]!=="walk"&&!/optional/i.test(a[2]||"")&&!(a[0]==="A"&&/padel/i.test(a[2]||"")&&x.done.includes("padel"))).map(a=>a[0])}
+    const x=days[d];x.planned=planOf(d).acts.filter(a=>a[0]!=="walk"&&!/optional/i.test(a[2]||"")&&!(a[0]==="A"&&/padel/i.test(a[2]||"")&&x.done.includes("padel"))&&!(/or a walk/i.test(a[2]||"")&&x.done.includes("walk"))).map(a=>a[0])}
   return{days,mjDue:mjNext()}}
 async function pushPost(path,body,keepalive){return fetch(PUSH_URL+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),keepalive:!!keepalive})}
 let pushT=null;
@@ -118,10 +118,18 @@ function planState(d,P){
   if(ch)save();return st}
 
 /* ---------- header & nav ---------- */
+// Kind of day for the header colour: padel day, training day or recovery day (from the plan, edits included).
+function dayKind(d,P){if(P.acts.some(a=>a[0]==="padel"&&!/optional/i.test(a[2]||"")))return["padel","Padel day"];return dtype(d)==="rec"?["rec","Recovery day"]:["train","Training day"]}
+const actShort=([k,m,l])=>(l||PROG[k].n).split(/ \(| ·/)[0];
 function header(){
-  const today=iso(new Date())===D(),P=planOf(D());
-  $("dTitle").textContent=today?"Today":cur.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
-  $("dSub").textContent=(today?cur.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"})+" · ":"")+P.type+" · Week "+(P.week+1);
+  const d=D(),P=planOf(d),[kind,label]=dayKind(d,P),today=d===iso(new Date());
+  const acts=P.acts.filter(a=>a[0]!=="walk").map(actShort);
+  document.querySelector("header").className="k-"+kind;
+  const tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.content={padel:"#b5520f",rec:"#1f5fa8",train:"#1d6b44"}[kind];
+  $("dTitle").textContent=cur.toLocaleDateString(undefined,{weekday:"long"});
+  $("dDate").textContent=(today?"Today · ":"")+cur.toLocaleDateString("en-GB",{day:"numeric",month:"long"});
+  $("dKind").textContent=label;
+  $("dSub").textContent=(acts.length?acts.join(" + "):"Rest")+" · Week "+(P.week+1);
 }
 $("prev").onclick=()=>{cur.setDate(cur.getDate()-1);cur=new Date(cur);render()};
 $("next").onclick=()=>{cur.setDate(cur.getDate()+1);cur=new Date(cur);render()};
@@ -156,9 +164,8 @@ function ringHTML(d,compact){
   return `<div class="ringwrap"><div class="ring"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="${R_}" fill="none" stroke="var(--panel)" stroke-width="13"/><circle cx="66" cy="66" r="${R_}" fill="none" stroke="${over?"var(--red)":"var(--green)"}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${L*pct} ${L}" transform="rotate(-90 66 66)"/></svg><div class="c"><b>${Math.abs(r0(left)).toLocaleString()}</b><span>${over?"over":"kcal left"}</span></div></div>
   <div>${M.map(([n,k,lo,hi,c])=>{const v=t[k],w=Math.min(100,v/(hi*1.15)*100);return `<div class="mac"><div class="l"><span>${n}</span><b>${r0(v)}<span style="color:var(--mute);font-weight:500">${lo==null?" g":" / "+lo+"–"+hi+" g"}</span></b></div><div class="bar"><i style="width:${w}%;background:${lo!=null&&v>hi*1.08?"var(--red)":c}"></i></div></div>`}).join("")}</div></div>
   <div class="eq"><span>Goal <b>${goal.toLocaleString()}</b></span><span>Food <b>${r0(t.kcal).toLocaleString()}</b></span><span>Left <b>${r0(left).toLocaleString()}</b></span></div>
-  ${compact?"":`<div class="seg">${Object.entries(TYPES).map(([k,[n,g]])=>`<button data-t="${k}" class="${dtype(d)===k?"on":""}">${n} ${(g+adjOf(d)).toLocaleString()}</button>`).join("")}</div>`}`;
+`;
 }
-function bindSeg(root){root.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{S.days[D()]={...dayO(D()),type:b.dataset.t};save();render()})}
 
 /* ---------- Claude ---------- */
 function track(u){if(!u)return;const m=iso(new Date()).slice(0,7),a=S.ai[m]||{usd:0,n:0};
@@ -337,17 +344,18 @@ const CAM='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="c
 function today(){
   const d=D(),P=planOf(d),isToday=d===iso(new Date());
   const ban=[];
-  if(isToday&&!S.checks[d])ban.push(`<div class="banner"><span>How are you feeling today? 3-tap check-in.</span><button class="sm pri" data-b="check">Check in</button></div>`);
+  if(isToday&&[1,4].includes(parse(d).getDay())&&!S.checks[d])ban.push(`<div class="banner"><span>Twice-weekly check-in: how are you feeling? 3 taps.</span><button class="sm pri" data-b="check">Check in</button></div>`);
   {const nx=mjNext();if(isToday&&nx&&nx<=d&&!S.mj[d]&&addDays(nx,3)>=d)ban.push(`<div class="banner"><span>Mounjaro injection due${nx===d?" today":""}.</span><button class="sm pri" data-b="mj">Log it</button></div>`)}
   if(S.log.length>10&&(!S.backupAt||Date.now()-S.backupAt>7*864e5))ban.push(`<div class="banner"><span>Your log is only on this phone. Last backup: ${S.backupAt?new Date(S.backupAt).toLocaleDateString():"never"}.</span><button class="sm" data-b="backup">Back up</button></div>`);
   $("tBanner").innerHTML=ban.join("");
   $("tBanner").querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>b.dataset.b==="check"?go("coach"):b.dataset.b==="mj"?mjSheet(d):$("exp").click());
-  $("tSummary").innerHTML=ringHTML(d,false);bindSeg($("tSummary"));
-  $("tWork").innerHTML=P.acts.map(([k,min,label])=>{const w=S.works[d+"_"+k],pr=PROG[k],n=pr.ex?exOf(d,k).length:0;
-    return `<div class="wrow"><span class="dot" style="background:${COL[k]}"></span><b>${esc(label||pr.n)}</b>${w&&w.done?'<span class="tag ok">done</span>':""}<span class="note">${n?n+" exercises · ":""}${min} min</span></div>`}).join("")+
-    `${P.wo?`<p class="note">${P.wo==="day"?"Edited for this day.":"Your weekly version."}</p>`:""}<div class="mrow" style="margin-top:8px"><button class="sm" id="woEdit">Edit workouts</button><button class="sm pri" id="goTrain">Log training</button></div><label class="padel"><input type="checkbox" id="padelT" ${dayO(d).padel?"checked":""}> Playing padel today <span class="note" style="margin:0">(swaps Workout A for padel, very active day, adds the pre-padel snack)</span></label>`;
+  $("tSummary").innerHTML=ringHTML(d,false);
+  const added=Object.values(S.works).filter(w=>w.date===d&&w.done&&!P.acts.some(a=>a[0]===w.kind)).map(w=>[w.kind,w.minutes||0,null,true]);
+  $("tWork").innerHTML=[...P.acts,...added].map(([k,min,label,extra])=>{const w=S.works[d+"_"+k],pr=PROG[k],n=pr.ex&&!extra?exOf(d,k).length:0;
+    return `<div class="wrow"><span class="dot" style="background:${COL[k]}"></span><b>${esc(label||pr.n)}</b>${extra?'<span class="tag ai">added</span>':""}${w&&w.done?'<span class="tag ok">done</span>':""}<span class="note">${n?n+" exercises · ":""}${min} min</span></div>`}).join("")+
+    `${P.wo?`<p class="note">${P.wo==="day"?"Edited for this day.":"Your weekly version."}</p>`:""}<div class="mrow" style="margin-top:8px"><button class="sm" id="woAddT">+ Add workout</button><button class="sm" id="woEdit">Edit workouts</button><button class="sm pri" id="goTrain">Log training</button></div>`;
   $("woEdit").onclick=()=>workEdit(d);
-  $("padelT").onchange=e=>{S.days[d]={...dayO(d),padel:e.target.checked};save();render()};
+  $("woAddT").onclick=()=>addWorkout(d);
   $("goTrain").onclick=()=>go("train");
   const by=foodById();
   const ps=planState(d,P);
@@ -401,7 +409,7 @@ function nextShop(d){for(let i=0;i<7;i++){const x=addDays(d,i);if(SHOP[parse(x).
 function shopWindow(sd){const ds=[sd];for(let i=1;i<7;i++){const x=addDays(sd,i);if(SHOP[parse(x).getDay()])break;ds.push(x)}return ds}
 function shopNeed(sd){
   const need={},batches={};let padel=false;
-  for(const d of shopWindow(sd)){if(dayO(d).padel)padel=true;
+  for(const d of shopWindow(sd)){if(dayO(d).padel||planOf(d).acts.some(a=>a[0]==="padel"))padel=true;
     for(const m of planOf(d).meals){const r=m.r;if(!r||!r.it)continue;
       if(r.batch){(batches[r.n]=batches[r.n]||{r,n:0}).n++;continue}
       for(const[id,q]of r.it)need[id]=(need[id]||0)+q}}
@@ -449,6 +457,22 @@ function shopCard(d){
     const text=`Shopping ${when}\n\nShuk\n${f(L2.shuk)}\n\nAM:PM / online\n${f(L2.ampm)}`+(L2.pantry.length?`\n\nCheck you have\n${f(L2.pantry)}`:"");
     try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}
     try{await navigator.clipboard.writeText(text);toast("Copied")}catch(e){toast("Could not share")}};
+}
+
+/* ---------- add a workout you did (extra padel, a walk, anything not planned) ---------- */
+function addWorkout(d){
+  const P=planOf(d),have=new Set(Object.values(S.works).filter(w=>w.date===d&&w.done).map(w=>w.kind));
+  const ks=Object.keys(PROG).filter(k=>!have.has(k));
+  if(!ks.length)return toast("Everything is already logged for this day");
+  const h=sheet("Add workout",`<p class="note" style="margin-top:0">Logs it as done for ${d===iso(new Date())?"today":parse(d).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"})}.</p>
+    <div class="seg" id="awK">${ks.map((k,i)=>`<button data-k="${k}" class="${i===0?"on":""}">${esc(PROG[k].n.replace(/ ·.*$/,""))}</button>`).join("")}</div>
+    <label class="lbl">Minutes<input id="awM" type="number" inputmode="numeric" value=""></label>
+    <button class="pri" id="awGo" style="width:100%;margin-top:12px">Add</button>`);
+  let k=ks[0];const defMin=k=>{const a=P.acts.find(x=>x[0]===k);return a?a[1]:k==="padel"?90:PROG[k].time?parseInt(PROG[k].time)||30:30};
+  h.q("#awM").value=defMin(k);
+  h.querySelectorAll("#awK [data-k]").forEach(b=>b.onclick=()=>{k=b.dataset.k;h.querySelectorAll("#awK [data-k]").forEach(x=>x.classList.toggle("on",x===b));h.q("#awM").value=defMin(k)});
+  h.q("#awGo").onclick=()=>{const m=+h.q("#awM").value||0,w=S.works[d+"_"+k]||{};S.works[d+"_"+k]={...w,date:d,kind:k,done:true,minutes:m,ts:Date.now()};
+    if(typeof vkClose==="function")vkClose();save();dropOverlay(h);toast(PROG[k].ex?"Added. Log your sets in Train":"Added "+PROG[k].n.replace(/ ·.*$/,""),2400);render()};
 }
 
 /* ---------- edit the day's workouts ---------- */
@@ -538,7 +562,7 @@ function mealEdit(d,i){
 
 /* ---------- food ---------- */
 function food(){
-  const d=D();$("fRing").innerHTML=ringHTML(d,false);bindSeg($("fRing"));
+  const d=D();$("fRing").innerHTML=ringHTML(d,false);
   const y=addDays(d,-1);
   $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+e.kcal,0),p=es.reduce((a,e)=>a+e.p,0),ye=entries(y).filter(e=>e.meal===m);
     return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}

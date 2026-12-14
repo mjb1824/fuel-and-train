@@ -117,23 +117,23 @@ const PROG={
  walk:{n:"Walk",note:"Aim for 9–10k steps across the day."},
  incline:{n:"Incline walk",time:"25 min",note:"5 min flat warm-up, then 10–12% at 5.0–5.5 km/h. Stop if the calf tightens."},
  yoga:{n:"Home yoga",time:"30 min",note:"Sun salutations, hip openers, hamstrings, calf and thoracic stretches, child's pose."},
- padel:{n:"Padel",note:"If you play, drop Workout A, eat as a very active day and bring electrolytes."}
+ padel:{n:"Padel",note:"Every Monday at 21:00. Warm up the calves properly and bring electrolytes. Extra games: add them in Train."}
 };
 
 // Index 0 = Sunday. acts: [kind, minutes, label override]. meals: [slot, recipe | [week1, week2]]
 const DAYS=[
  {d:"Sunday",type:"Recovery + shop + batch cook",t:"rec",acts:[["yoga",30],["walk",45,"Easy walk to the Shuk"]],shop:true,
-  meals:[["Breakfast","bowl"],["Lunch","cottageLunch"],["Snacks","wheyBanana"],["Dinner",["tray1","tray2"]],["Snacks","apple"],["Snacks","nuts"]],prep:"Cook the batch tray tonight; box 2 portions for Monday and Tuesday lunch. Boil 4 eggs."},
- {d:"Monday",type:"Workout A + Abs",t:"train",acts:[["A",55],["C",15],["walk",30]],
+  meals:[["Breakfast","bowl"],["Lunch","cottageLunch"],["Snacks","wheyBanana"],["Dinner",["tray1","tray2"]],["Snacks","apple"],["Snacks","nuts"]],prep:"Cook the batch tray tonight; box 2 portions for Monday and Tuesday lunch. Boil 4 eggs. Padel tomorrow at 21:00: put electrolytes in the bag."},
+ {d:"Monday",type:"Abs or a walk + Padel 21:00",t:"train",acts:[["C",15,"Abs or a walk"],["padel",90,"Padel 21:00"],["walk",30,"Walk (optional)"]],
   meals:[["Breakfast","eggs3"],["Lunch",["tray1","tray2"]],["Snacks","cocoBanana"],["Snacks","preSession"],["Dinner",["shak1","shak2"]],["Snacks","prozero"],["Snacks","apple"]],prep:"Pack the gym bag; yogurt in the fridge for tomorrow."},
  {d:"Tuesday",type:"Workout B + Incline walk",t:"train",acts:[["B",40],["incline",25]],
   meals:[["Breakfast","oats"],["Lunch",["tray1","tray2"]],["Snacks","crackerSnack"],["Snacks","datesNuts"],["Dinner",["tonno","ragu"]],["Snacks","cottageHalf"]],prep:"Write tomorrow's Shuk list from the fridge."},
  {d:"Wednesday",type:"Workout A + Shuk top-up",t:"train",acts:[["A",55],["walk",40]],shop:true,
   meals:[["Breakfast","bowl"],["Lunch","tunaSalad"],["Snacks","wheyMilkBanana"],["Snacks","datesNuts"],["Dinner",["salmon","bream"]],["Snacks","goOriginal"]],prep:"Rotisserie chicken covers Thursday and Friday lunch."},
  {d:"Thursday",type:"Active recovery + dinner out",t:"rec",acts:[["yoga",30],["C",15],["walk",60]],
-  meals:[["Breakfast","eggs2"],["Lunch","rotiLunch"],["Snacks","cocoStraw"],["Snacks","apple"],["Dinner","outGrill"],["Snacks","edamame"]],prep:"Check padel plans for tomorrow."},
- {d:"Friday",type:"Workout A or Padel",t:"train",acts:[["A",50,"Workout A (lighter), or skip if padel"],["padel",90,"Padel (optional)"],["walk",30]],
-  meals:[["Breakfast","bowl"],["Lunch","rotiRice"],["Snacks","preSession"],["Snacks","wheyMilkBanana"],["Dinner","outFriday"]],prep:"If padel: switch the day to Very active and have pasta al tonno 2–3 h before."},
+  meals:[["Breakfast","eggs2"],["Lunch","rotiLunch"],["Snacks","cocoStraw"],["Snacks","apple"],["Dinner","outGrill"],["Snacks","edamame"]],prep:"Pack the gym bag for Workout A tomorrow."},
+ {d:"Friday",type:"Workout A",t:"train",acts:[["A",55],["walk",30]],
+  meals:[["Breakfast","bowl"],["Lunch","rotiRice"],["Snacks","preSession"],["Snacks","wheyMilkBanana"],["Dinner","outFriday"]],prep:"Saturday is brunch out: protein first, one bread."},
  {d:"Saturday",type:"Workout B + Abs + Incline",t:"train",acts:[["B",40],["C",15],["incline",20,"Incline walk (optional) 10% at 5 km/h"]],
   meals:[["Breakfast","outBrunch"],["Snacks","prozeroBanana"],["Snacks","edamame"],["Snacks","preSession"],["Dinner",["skewers","omelette"]],["Snacks","wheyMilkBanana"],["Snacks","cottageHalf"]],prep:"Check the fridge and finish tomorrow's Shuk and AM:PM lists."}
 ];

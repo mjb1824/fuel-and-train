@@ -20,7 +20,11 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-s
 body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;z-index:5;background:var(--band);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
 .hrow{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:760px;margin:auto}
-.hrow h1{font:800 22px/1.1 -apple-system,system-ui,sans-serif;margin:0;letter-spacing:-.01em}
+.hrow h1{font:800 26px/1.1 -apple-system,system-ui,sans-serif;margin:0;letter-spacing:-.01em}
+.hmid{text-align:center;flex:1}.hdate{font-size:14px;font-weight:600;opacity:.9;margin-top:1px}
+.hkind{display:inline-block;margin:6px 0 3px;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.22);font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+header.k-train{--band:#1d6b44}header.k-rec{--band:#1f5fa8}header.k-padel{--band:#b5520f}
+@media(prefers-color-scheme:dark){header.k-train{--band:#145232}header.k-rec{--band:#173f70}header.k-padel{--band:#7c3a0c}}
 .hrow small{display:block;opacity:.85;font-size:13px;font-weight:500}
 .hb{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;min-width:40px;height:40px;font-size:20px;font-weight:700}
 main{max-width:760px;margin:auto;padding:14px max(16px,env(safe-area-inset-left)) 24px}
@@ -146,7 +150,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 <body>
 <header><div class="hrow">
   <button class="hb" id="prev" aria-label="Previous day">‹</button>
-  <div style="text-align:center;flex:1"><h1 id="dTitle">Today</h1><small id="dSub"></small></div>
+  <div class="hmid"><h1 id="dTitle">Today</h1><div class="hdate" id="dDate"></div><span class="hkind" id="dKind"></span><small id="dSub"></small></div>
   <button class="hb" id="next" aria-label="Next day">›</button>
 </div></header>
 
@@ -194,7 +198,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 12 · fixes, day complete, Mounjaro log, adaptive targets. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 13 · clearer header, lighter Monday, Friday Workout A. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -209,7 +213,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="data.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

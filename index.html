@@ -145,6 +145,10 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 .li small.cov{color:var(--carb);font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
+.talk{width:100%;min-height:64px;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}.talk span{font-size:24px}
+.listen{display:flex;align-items:flex-end}.listen>div{text-align:center;width:100%}.micbig{width:110px;height:110px;border-radius:50%;font-size:46px;margin:14px auto 6px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:2px solid var(--line)}
+.micbig.on{background:var(--green);border-color:var(--green);animation:mpulse 1.4s ease-in-out infinite}@keyframes mpulse{0%,100%{box-shadow:0 0 0 0 rgba(29,107,68,.45)}50%{box-shadow:0 0 0 16px rgba(29,107,68,0)}}
+.litime{font-weight:600;margin:6px 0}.lisaid{min-height:1.4em;color:var(--mut, #666);margin:4px 0 10px}.said{font-style:italic;margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--green);background:var(--bg);border-radius:6px}
 </style>
 </head>
 <body>
@@ -196,7 +200,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 14 · simpler Today: workouts, shopping when due, Mounjaro reminder. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 15 · speak to Claude when logging; Claude key kept in Cloudflare. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -211,7 +215,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="data.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

@@ -2,13 +2,16 @@
 // The app sends its push address and a short daily summary (counts only: entries logged, kcal, protein,
 // planned vs done workouts). Every hour the Worker checks whether it's reminder time in the user's
 // time zone and sends a Web Push notification. No food names or notes are stored here.
-// Secrets (never in this file): VAPID_PRIVATE (JWK). Plain vars: VAPID_PUBLIC. KV binding: KV.
+// It also relays Claude requests and turns voice notes into text, but only for devices marked
+// "owner" in KV (the user's own phone), so the public app can't spend the user's credit.
+// Secrets (never in this file): VAPID_PRIVATE (JWK), ANTHROPIC_API_KEY. Plain vars: VAPID_PUBLIC.
+// Bindings: KV, AI (Workers AI, for speech to text).
 
 const ORIGIN = "https://mjb1824.github.io";
 const APP = "https://mjb1824.github.io/fuel-and-train/";
 const NAMES = { A: "Workout A", B: "Workout B", C: "Abs", incline: "Incline walk", yoga: "Yoga", padel: "Padel", walk: "Walk" };
 
-const cors = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, OPTIONS" };
+const cors = { "access-control-allow-origin": ORIGIN, "access-control-allow-headers": "content-type, x-device, x-secret, anthropic-version", "access-control-allow-methods": "POST, OPTIONS" };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...cors } });
 
 export default {
@@ -16,6 +19,7 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(req.url);
     if (req.method !== "POST") return json({ ok: true, service: "fuel-train-push" });
+    if (["/ai-status", "/claude", "/transcribe"].includes(url.pathname)) return ai(req, env, url.pathname);
     let b;
     try { b = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
     const id = String(b.device || "");
@@ -46,11 +50,40 @@ export default {
       const r = await sendPush(env, cur.sub, m);
       return json({ ok: r.ok, status: r.status, sent: m });
     }
-    if (url.pathname === "/unsubscribe") { await env.KV.delete(key); return json({ ok: true }); }
+    if (url.pathname === "/unsubscribe") {
+      // The owner's record also unlocks Claude and voice, so keep it and just drop the push address.
+      if (cur.owner) { delete cur.sub; await env.KV.put(key, JSON.stringify(cur)); } else await env.KV.delete(key);
+      return json({ ok: true });
+    }
     return json({ error: "not found" }, 404);
   },
   async scheduled(event, env, ctx) { ctx.waitUntil(run(env, new Date(event.scheduledTime))); },
 };
+
+// Claude relay and speech to text. Auth comes in headers so large bodies (photos, audio) pass
+// through without being parsed here.
+async function ai(req, env, path) {
+  const id = req.headers.get("x-device") || "", secret = req.headers.get("x-secret") || "";
+  if (!/^[a-z0-9]{16,40}$/.test(id) || secret.length < 24) return json({ error: "bad device" }, 400);
+  const cur = await env.KV.get("dev:" + id, "json");
+  if (!cur || cur.secret !== secret) return json({ error: "auth" }, 403);
+  if (!cur.owner) return json({ error: "not owner" }, 403);
+  if (path === "/ai-status") return json({ ok: true, claude: !!env.ANTHROPIC_API_KEY, voice: !!env.AI });
+  if (path === "/claude") {
+    if (!env.ANTHROPIC_API_KEY) return json({ error: "nokey" }, 503);
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", body: req.body,
+      headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": req.headers.get("anthropic-version") || "2026-10-21" } });
+    return new Response(r.body, { status: r.status, headers: { "content-type": "application/json", ...cors } });
+  }
+  // /transcribe: body is base64 WAV (16 kHz mono) as plain text
+  if (!env.AI) return json({ error: "novoice" }, 503);
+  const audio = await req.text();
+  if (audio.length < 100 || audio.length > 8e6) return json({ error: "bad audio" }, 400);
+  try {
+    const out = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio, task: "transcribe", vad_filter: true, initial_prompt: "Food log. Shakshuka, hummus, tahini, cottage cheese, pita, labneh, schnitzel, Mounjaro, padel." });
+    return json({ ok: true, text: String((out && out.text) || "").trim() });
+  } catch (e) { return json({ error: "voice failed", detail: String(e && e.message || e).slice(0, 200) }, 502); }
+}
 
 export async function run(env, now) {
   const list = await env.KV.list({ prefix: "dev:" });

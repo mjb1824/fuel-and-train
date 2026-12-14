@@ -45,7 +45,7 @@ if (!pub || process.argv.includes("--new-keys")) {
 }
 
 // Upload the script
-const bindings = [{ type: "kv_namespace", name: "KV", namespace_id: ns.id }, { type: "plain_text", name: "VAPID_PUBLIC", text: pub }];
+const bindings = [{ type: "kv_namespace", name: "KV", namespace_id: ns.id }, { type: "plain_text", name: "VAPID_PUBLIC", text: pub }, { type: "ai", name: "AI" }];
 if (priv) bindings.push({ type: "secret_text", name: "VAPID_PRIVATE", text: priv });
 const fd = new FormData();
 fd.append("metadata", new Blob([JSON.stringify({ main_module: "worker.js", compatibility_date: "2026-11-01", bindings, keep_bindings: priv ? [] : ["secret_text"] })], { type: "application/json" }));

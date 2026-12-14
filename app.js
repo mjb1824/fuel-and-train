@@ -21,6 +21,20 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const allFoods=()=>[...S.foods,...FOODS.filter(f=>!S.foods.some(x=>x.id===f.id))];
 const foodById=()=>Object.fromEntries(allFoods().map(f=>[f.id,f]));
 const getKey=()=>{try{return localStorage.getItem(KKEY)||""}catch(e){return ""}};
+/* Claude and voice through the Fuel & Train Worker: the API key lives in Cloudflare, not on the phone.
+   Only devices marked "owner" on the server may use it. */
+const AIK="fueltrain-ai";
+const aiRem=()=>{try{return JSON.parse(localStorage.getItem(AIK)||"null")||{}}catch(e){return{}}};
+const hasAI=()=>!!getKey()||!!aiRem().claude;
+const aiH=c=>({"x-device":c.id,"x-secret":c.secret});
+let aiChecking=null;
+function aiStatus(force){const c=pushCfg();if(!c||!c.id||!PUSH_URL)return Promise.resolve();
+  if(aiChecking)return aiChecking;if(!force&&Date.now()-(aiRem().at||0)<6e4)return Promise.resolve();
+  return aiChecking=(async()=>{try{const r=await fetch(PUSH_URL+"/ai-status",{method:"POST",headers:aiH(c)});const j=await r.json().catch(()=>({}));
+    if(r.status>=500&&!j.error)return;
+    const v={owner:r.ok,claude:!!(r.ok&&j.claude),voice:!!(r.ok&&j.voice),at:Date.now()},o=aiRem();
+    try{localStorage.setItem(AIK,JSON.stringify(v))}catch(e){}
+    if(o.owner!==v.owner||o.claude!==v.claude||o.voice!==v.voice)render()}catch(e){}finally{aiChecking=null}})()}
 
 /* ---------- reminders (Web Push via the Fuel & Train Worker; only counts leave the phone) ---------- */
 const PUSH_URL="https://fuel-train-push.fueltrain-sanudp.workers.dev",VAPID_PUB="BDyMz4VMtpXkKM8gv062TQnPScN_Ef2ZJgmbCFIGnnN_OtyBYG3N3aHhqa_TLNjKxVlUSGrAUM7pjbrxTdMR8zU",PKEY="fueltrain-push";
@@ -59,7 +73,7 @@ async function pushOn(){
   catch(e){b.done();toast("Couldn't turn on reminders: "+(e.message||e),4000)}}
 async function pushOff(){const c=pushCfg();if(c)try{await pushPost("/unsubscribe",{device:c.id,secret:c.secret})}catch(e){}
   try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}
-  pushSet(null);toast("Reminders off");render()}
+  pushSet(aiRem().owner&&c?{...c,on:false}:null);toast("Reminders off");render()}
 function pushCard(){const el=$("pushCard");if(!el)return;
   if(!PUSH_URL){el.hidden=true;return}el.hidden=false;
   const c=pushCfg(),on=c&&c.on,P=(c&&c.prefs)||{morning:9,evening:21,summary:true};
@@ -171,15 +185,17 @@ function ringHTML(d,compact){
 function track(u){if(!u)return;const m=iso(new Date()).slice(0,7),a=S.ai[m]||{usd:0,n:0};
   a.usd+=((u.input_tokens||0)*4+(u.output_tokens||0)*20+(u.cache_creation_input_tokens||0)*5+(u.cache_read_input_tokens||0)*0.2)/1e6;a.n++;S.ai[m]=a;save()}
 async function claude({system,messages,schema,effort,max,signal}){
-  const key=getKey();if(!key)throw new Error("nokey");
+  const key=getKey(),rem=!key&&aiRem().claude&&pushCfg();if(!key&&!(rem&&rem.id))throw new Error("nokey");
   const body={model:MODEL,max_tokens:max||16000,system,messages,output_config:{effort:effort||"medium"}};
   if(schema)body.output_config.format={type:"json_schema",schema};
   let r;
-  try{r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal,headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2026-10-21","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify(body)})}
+  try{r=key?await fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal,headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2026-10-21","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify(body)})
+    :await fetch(PUSH_URL+"/claude",{method:"POST",signal,headers:{"content-type":"application/json","anthropic-version":"2026-10-21",...aiH(rem)},body:JSON.stringify(body)})}
   catch(e){if(e&&e.name==="AbortError")throw e;throw new Error("Could not reach Claude. Check your connection and try again.")}
   const j=await r.json().catch(()=>null);
   if(!r.ok){const m=(j&&j.error&&j.error.message)||"";
-    throw new Error(r.status===401?"Claude rejected the API key. Check it in More → Claude.":/credit|balance|billing/i.test(m)?"Your Anthropic account is out of credit. Add credit at console.anthropic.com.":r.status===429?"Too many requests right now. Wait a minute and try again.":r.status>=500?"Claude is busy right now. Try again in a minute.":"Claude could not do that: "+m)}
+    if(!key&&(r.status===403||(j&&j.error==="nokey"))){aiStatus(true);throw new Error(r.status===403?"This phone isn't linked to your Claude key any more. See More → Claude.":"Your Claude key isn't on your Cloudflare server yet. See More → Claude.")}
+    throw new Error(r.status===401?(key?"Claude rejected the API key. Check it in More → Claude.":"Claude rejected the key saved in Cloudflare. Replace it there (More → Claude has the steps)."):/credit|balance|billing/i.test(m)?"Your Anthropic account is out of credit. Add credit at console.anthropic.com.":r.status===429?"Too many requests right now. Wait a minute and try again.":r.status>=500?"Claude is busy right now. Try again in a minute.":"Claude could not do that: "+m)}
   track(j.usage);
   if(j.stop_reason==="refusal")throw new Error("Claude declined this request. Try describing it differently.");
   if(j.stop_reason==="max_tokens")throw new Error("Claude's answer was cut off. Try a shorter request.");
@@ -188,7 +204,7 @@ async function claude({system,messages,schema,effort,max,signal}){
   return{j,text,data};
 }
 function needKey(){
-  const h=sheet("Connect Claude",`<p>Photo logging, Tell Claude and the coach use Claude through your own Anthropic API key. You add it once; it stays on this phone only.</p><button class="pri" id="nkGo" style="width:100%">Set it up in More</button>`);
+  const h=sheet("Connect Claude",`<p>Photo logging, Tell Claude and the coach use Claude through your own Anthropic API key. You set it up once, in Cloudflare or on this phone.</p><button class="pri" id="nkGo" style="width:100%">Set it up in More</button>`);
   h.q("#nkGo").onclick=()=>{dropOverlay(h);go("more");setTimeout(()=>$("aiCard").scrollIntoView({behavior:"smooth"}),50)};
 }
 function busy(msg){const ac=new AbortController();const h=overlay(`<div class="sheet busy" style="z-index:40"><div><div class="spin"></div><p>${esc(msg)}</p><button id="bzX">Cancel</button></div></div>`);
@@ -232,6 +248,53 @@ function coachContext(n){
   return `${PROFILE}${a?`\nCALORIE TARGETS ARE CURRENTLY ADJUSTED by ${a>0?"+":""}${a} kcal on every day type (from the weight trend).`:""}${mjL?`\nRECENT MOUNJARO INJECTIONS: ${mjL}. Next due ${mjNext()}.`:""}\n\nNOW: ${now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${now.toTimeString().slice(0,5)}. The day I'm looking at in the app is ${D()}.\n\nMY LOG, last ${n} days (days with nothing logged may just be unlogged):\n${ds.map(dayFacts).join("\n\n")}\n\nTODAY'S PLAN: ${planOf(D()).meals.map(m=>m.slot+": "+m.r.n).join("; ")}. Workouts: ${planOf(D()).acts.map(a=>a[2]||PROG[a[0]].n).join(", ")}.`;
 }
 
+/* ---------- voice ---------- */
+const canRec=()=>!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+const canVoice=()=>(aiRem().voice&&canRec())||!!SR;
+function wavB64(buf){
+  const sr=16000,ratio=buf.sampleRate/sr,len=Math.floor(buf.length/ratio),ch=buf.numberOfChannels,out=new Int16Array(len);
+  const data=[...Array(ch)].map((_,i)=>buf.getChannelData(i));
+  for(let i=0;i<len;i++){const s0=Math.floor(i*ratio),s1=Math.max(s0+1,Math.floor((i+1)*ratio));let v=0,n=0;for(let s=s0;s<s1&&s<buf.length;s++){for(let c=0;c<ch;c++)v+=data[c][s];n+=ch}v=n?v/n:0;out[i]=Math.max(-1,Math.min(1,v))*32767}
+  const b=new ArrayBuffer(44+len*2),dv=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(o+i,s.charCodeAt(i))};
+  w(0,"RIFF");dv.setUint32(4,36+len*2,true);w(8,"WAVE");w(12,"fmt ");dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);w(36,"data");dv.setUint32(40,len*2,true);
+  new Int16Array(b,44).set(out);
+  const u=new Uint8Array(b);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+// Opens a "listening" sheet; resolves with what was said, or "" if cancelled.
+function listen(title){return new Promise(resolve=>{
+  if(!canVoice()){toast(canRec()?"Voice needs the Claude link: More → Claude.":"Voice input isn't available on this phone.",3500);return resolve("")}
+  const useRec=aiRem().voice&&canRec();let done=false,stream=null,rec=null,sr=null,chunks=[],t0=Date.now(),tick=null,heard="";
+  const h=overlay(`<div class="sheet listen" style="z-index:45" role="dialog" aria-label="Listening"><div><h2>${esc(title||"Tell Claude")}</h2><button class="micbig on" id="liStop" aria-label="Done talking"><span>🎤</span></button>
+    <p class="litime" id="liT">Starting the microphone…</p><p class="lisaid" id="liSaid"></p>
+    <div class="mrow" style="justify-content:center"><button id="liX">Cancel</button><button class="pri" id="liGo">Done</button></div>
+    <p class="note">Say it like you'd tell a friend: what you ate, roughly how much, where. Hebrew or English.</p></div></div>`);
+  const end=txt=>{if(done)return;done=true;clearInterval(tick);try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}try{sr&&sr.abort()}catch(e){}dropOverlay(h);resolve(txt||"")};
+  h.querySelector("#liX").onclick=()=>{if(rec&&rec.state!=="inactive"){rec.onstop=null;try{rec.stop()}catch(e){}}end("")};
+  const finish=()=>{if(useRec){if(rec&&rec.state!=="inactive")rec.stop();else end("")}else{try{sr&&sr.stop()}catch(e){}setTimeout(()=>end(heard.trim()),400)}};
+  h.querySelector("#liGo").onclick=finish;h.querySelector("#liStop").onclick=finish;
+  const T=h.querySelector("#liT");
+  tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);if(rec||sr)T.textContent="Listening… "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0");if(s>=120)finish()},250);
+  if(useRec){(async()=>{
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast(e&&e.name==="NotAllowedError"?"Allow the microphone: iPhone Settings → Fuel & Train (or Safari) → Microphone.":"Couldn't start the microphone.",4000);return end("")}
+    if(done){stream.getTracks().forEach(t=>t.stop());return}
+    const mt=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m));
+    rec=new MediaRecorder(stream,mt?{mimeType:mt}:undefined);t0=Date.now();
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    rec.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());if(done)return;
+      T.textContent="Turning your voice into text…";h.querySelector("#liStop").classList.remove("on");h.querySelector("#liGo").disabled=true;
+      try{const blob=new Blob(chunks,{type:rec.mimeType||mt||"audio/mp4"});if(Date.now()-t0<600||!blob.size)throw new Error("short");
+        const ab=await blob.arrayBuffer(),AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
+        let buf;try{buf=await new Promise((ok,no)=>{const p=ac.decodeAudioData(ab,ok,no);if(p&&p.then)p.then(ok,no)})}finally{try{ac.close()}catch(e){}}
+        const c=pushCfg(),r=await fetch(PUSH_URL+"/transcribe",{method:"POST",headers:{"content-type":"text/plain",...aiH(c)},body:wavB64(buf)});
+        const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"server "+r.status);
+        if(!j.text){toast("I didn't catch anything. Try again a bit closer to the phone.",3500);return end("")}
+        end(j.text)}
+      catch(e){toast(e.message==="short"?"That was too short. Tap the mic and talk, then tap Done.":"Couldn't turn that into text. Try again or type it.",3500);end("")}};
+    rec.start(1000)})()}
+  else{try{sr=new SR();sr.lang=/^he/i.test(navigator.language||"")?"he-IL":"en-US";sr.continuous=true;sr.interimResults=true;t0=Date.now();
+      sr.onresult=e=>{let f="",i="";for(const r of e.results)(r.isFinal?(f+=r[0].transcript+" "):(i+=r[0].transcript));heard=f;h.querySelector("#liSaid").textContent=(f+i).trim()};
+      sr.onerror=e=>{toast(e.error==="not-allowed"?"Allow the microphone for this app in Settings":"Voice input didn't work here. Type it instead.",3500);end("")};
+      sr.onend=()=>{if(!done)end(heard.trim())};sr.start()}catch(e){toast("Voice input didn't work here. Type it instead.",3000);end("")}}
+})}
 /* ---------- Tell Claude / photo → entries ---------- */
 const ITEM={type:"object",additionalProperties:false,required:["name","foodId","amount","grams","kcal","p","c","f","fib","confidence"],properties:{
   name:{type:"string",description:"Short food name in English"},
@@ -257,31 +320,34 @@ Rules:
 - Activities: only what I say I did. Weight and steps only if I state them, otherwise 0.
 - meal: the meal I name, or "" if unclear.
 - confidence: low when you are guessing the food or the portion.
+- I often speak rather than type, so the text may be a voice transcription: casual, with filler words, self-corrections ("two eggs, no, three") or mixed Hebrew and English. Use what I finally meant.
+- Restaurant, café and takeaway dishes: estimate from typical Israeli portions and preparation, including the oil, tahini, sauces and bread that usually come with them. Split a dish into its main parts so I can adjust each one.
+- Never ask me questions. Make your best estimate and put the key assumption in note (e.g. "Assumed a café-size shakshuka with 3 eggs").
 
 FOOD LIST (id | name | unit | values):
 ${foodCatalog()}
 
 MY RECIPES:
 ${recipeCatalog()}`;
-async function tellClaude(text,img){
-  if(!getKey())return needKey();
+async function tellClaude(text,img,said){
+  if(!hasAI())return needKey();
   if(!text&&!img)return toast("Type what you ate or did, or take a photo");
   const now=new Date(),content=[];
   if(img)content.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:img.data}});
   content.push({type:"text",text:`Now: ${now.toLocaleDateString("en-GB",{weekday:"long"})} ${now.toTimeString().slice(0,5)}. Logging for ${D()}.\n\n`+(img?"Photo of what I'm eating."+(text?" My notes: "+text:""):text)});
-  runParse([{role:"user",content}],img);
+  runParse([{role:"user",content}],img,said);
 }
-async function runParse(msgs,img){
+async function runParse(msgs,img,said){
   const b=busy(img?"Claude is looking at your photo…":"Claude is reading that…");
-  try{const res=await claude({system:PARSE_SYS(),messages:msgs,schema:PARSE_SCHEMA,effort:img?"medium":"low",signal:b.signal});b.done();reviewSheet(res.data,msgs,res.j,img)}
+  try{const res=await claude({system:PARSE_SYS(),messages:msgs,schema:PARSE_SCHEMA,effort:"medium",signal:b.signal});b.done();reviewSheet(res.data,msgs,res.j,img,said)}
   catch(e){b.done();aiError(e)}
 }
-function reviewSheet(data,msgs,j,img){
+function reviewSheet(data,msgs,j,img,said){
   const by=foodById(),d=D();
-  const items=(data.items||[]).map(it=>{const f=it.foodId&&by[it.foodId];return{...it,f,amt:r1(it.amount)||0,base:r1(it.amount)||1}});
-  const val=it=>{if(it.f)return macrosOf(it.f,it.amt);const s=it.amt/(it.base||1);const o={};for(const k of MK)o[k]=(+it[k]||0)*s;return o};
+  const items=(data.items||[]).map(it=>{const f=it.foodId&&by[it.foodId]||null;return{...it,est:{kcal:it.kcal,p:it.p,c:it.c,f:it.f,fib:it.fib},f,amt:r1(it.amount)||0,base:r1(it.amount)||1}});
+  const val=it=>{if(it.f)return macrosOf(it.f,it.amt);const s=it.amt/(it.base||1);const o={};for(const k of MK)o[k]=(+it.est[k]||0)*s;return o};
   const unitTxt=it=>it.f?(it.f.unit==="g"?(it.f.id==="milk-lf"?"ml":"g"):esc(it.f.serving)):"g";
-  const h=sheet(img?"From your photo":"Claude understood",`${img?`<img src="${img.url}" alt="" class="revimg">`:""}
+  const h=sheet(img?"From your photo":"Claude understood",`${img?`<img src="${img.url}" alt="" class="revimg">`:""}${said?`<p class="said">“${esc(said)}”</p>`:""}
     ${data.note?`<p class="note" style="margin-top:0">${esc(data.note)}</p>`:""}
     ${items.length?`<label class="lbl">Meal<select id="rvMeal">${MEALS.map(m=>`<option ${m===(data.meal||guessMeal())?"selected":""}>${m}</option>`).join("")}</select></label>
     <div id="rvItems">${items.map((it,i)=>`<div class="rv" data-i="${i}"><input type="checkbox" checked><div><b>${esc(it.f?it.f.name:it.name)}</b>${it.f?(it.f.src==="label"?'<span class="tag ok">my food</span>':'<span class="tag est">est.</span>'):'<span class="tag ai">AI est.</span>'}${it.confidence==="low"?'<span class="tag warn">check</span>':""}<small class="mx"></small></div><div class="amt"><input type="number" step="any" inputmode="decimal" value="${it.amt}" aria-label="Amount"><span>${unitTxt(it)}</span></div></div>`).join("")}</div>
@@ -291,7 +357,7 @@ function reviewSheet(data,msgs,j,img){
     ${data.steps>0?`<label class="rvx"><input type="checkbox" checked id="rvS"> ${r0(data.steps).toLocaleString()} steps</label>`:""}
     ${!items.length&&!(data.activities||[]).length&&!(data.weight>0)&&!(data.steps>0)?'<p>Claude found nothing to log. Add more detail below.</p>':""}
     <button class="pri" id="rvGo" style="width:100%;margin-top:12px">Log it</button>
-    <div class="fixrow"><input id="rvFix" placeholder="Not right? e.g. “it was 2 eggs, not 3”"><button id="rvFixGo">Fix</button></div>`);
+    <div class="fixrow"><input id="rvFix" placeholder="Not right? e.g. “it was 2 eggs, not 3”">${canVoice()?'<button id="rvMic" aria-label="Say the correction">🎤</button>':""}<button id="rvFixGo">Fix</button></div>`);
   const upd=()=>{const t={kcal:0,p:0,c:0,f:0,fib:0};h.querySelectorAll(".rv").forEach(row=>{const it=items[+row.dataset.i];it.amt=+row.querySelector(".amt input").value||0;it.on=row.querySelector("input[type=checkbox]").checked;const v=val(it);row.querySelector(".mx").textContent=`${r0(v.kcal)} kcal · P ${r1(v.p)} · C ${r1(v.c)} · F ${r1(v.f)}`;row.classList.toggle("off",!it.on);if(it.on)for(const k of MK)t[k]+=v[k]});
     const T=h.q("#rvTot");if(T)T.innerHTML=`<b>${r0(t.kcal)} kcal</b> · P ${r0(t.p)} g · C ${r0(t.c)} g · F ${r0(t.f)} g · Fiber ${r0(t.fib)} g`};
   h.querySelectorAll(".rv input").forEach(i=>i.oninput=upd);upd();
@@ -305,8 +371,9 @@ function reviewSheet(data,msgs,j,img){
     if(h.q("#rvS")&&h.q("#rvS").checked){S.days[d]={...dayO(d),steps:r0(data.steps)};n++}
     save();dropOverlay(h);toast(n?"Logged "+n+(n===1?" item":" items"):"Nothing selected");render();
   };
-  h.q("#rvFixGo").onclick=()=>{const t=h.q("#rvFix").value.trim();if(!t)return toast("Type what to fix");dropOverlay(h);
-    runParse([...msgs,{role:"assistant",content:j.content},{role:"user",content:"Correction: "+t+"\nReturn the full corrected result."}],img)};
+  const fix=t=>{dropOverlay(h);runParse([...msgs,{role:"assistant",content:j.content},{role:"user",content:"Correction: "+t+"\nReturn the full corrected result."}],img,said)};
+  h.q("#rvFixGo").onclick=()=>{const t=h.q("#rvFix").value.trim();if(!t)return toast("Type what to fix");fix(t)};
+  if(h.q("#rvMic"))h.q("#rvMic").onclick=async()=>{const t=await listen("What should change?");if(t)fix(t)};
 }
 const LABEL_SCHEMA={type:"object",additionalProperties:false,required:["name","barcode","kcal","p","c","f","fib","servingG","note"],properties:{
   name:{type:"string",description:"Brand and product name in English (translate Hebrew)"},
@@ -315,7 +382,7 @@ const LABEL_SCHEMA={type:"object",additionalProperties:false,required:["name","b
   servingG:{type:"number",description:"grams in one serving or pack if shown, else 0"},
   note:{type:"string",description:"Anything I should check, e.g. values you converted from per-serving. Empty if none."}}};
 async function labelFlow(onFood){
-  if(!getKey())return needKey();
+  if(!hasAI())return needKey();
   let img;try{img=await pickPhoto()}catch(e){if(e.message!=="none")toast(e.message);return}
   const b=busy("Claude is reading the label…");
   try{const res=await claude({system:"You read nutrition facts labels (often Hebrew: אנרגיה = energy, חלבונים = protein, פחמימות = carbohydrates, שומנים = fat, סיבים תזונתיים = fiber, ל-100 גרם = per 100 g). Copy the per-100 g (or 100 ml) values exactly as printed. If only per-serving values are printed, convert to per 100 g and say so in note. If energy is only in kJ, divide by 4.184.",messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:img.data}},{type:"text",text:"Read this label."}]}],schema:LABEL_SCHEMA,effort:"low",signal:b.signal});
@@ -324,15 +391,18 @@ async function labelFlow(onFood){
   }catch(e){b.done();aiError(e)}
 }
 function logSheet(){
-  const has=!!getKey();
-  const h=sheet("Log",`<textarea id="lgT" rows="2" placeholder="Tell Claude: e.g. 2 eggs, half a cottage and a pita · walked 40 min · weight 88.2"></textarea>
-  <button class="pri" id="lgGo" style="width:100%;margin-top:8px">Log it with Claude</button>${has?"":'<p class="note">Claude needs your API key: More → Claude.</p>'}
+  const has=hasAI(),v=canVoice();
+  const h=sheet("Log",`<p class="note" style="margin-top:0">Tell Claude what you ate or did, the way you'd say it to a friend. It estimates calories, protein, carbs, fat and fiber, and you check before it's logged.</p>
+  ${v?'<button class="pri talk" id="lgMic"><span>🎤</span> Speak</button>':""}
+  <textarea id="lgT" rows="4" placeholder="${v?"Or type it":"Type it"}: e.g. big shakshuka at a café with 2 slices of bread and a cappuccino with oat milk · walked 40 min · weight 88.2"></textarea>
+  <button class="${v?"":"pri"}" id="lgGo" style="width:100%;margin-top:8px">Send to Claude</button>${has?"":'<p class="note">Claude needs to be connected first: More → Claude.</p>'}
   <div class="lgrid"><button data-l="photo">${CAM}<span>Meal photo</span></button><button data-l="label">${CAM}<span>Label photo</span></button><button data-l="scan"><b>▥</b><span>Barcode</span></button>
   <button data-l="search"><b>⌕</b><span>Search foods</span></button><button data-l="meal"><b>★</b><span>Favourites & recipes</span></button><button data-l="quick"><b>+</b><span>Quick add kcal</span></button></div>`);
   const ta=h.q("#lgT"),close=()=>{if(typeof vkClose==="function")vkClose();dropOverlay(h)};
   h.q("#lgGo").onclick=()=>{const t=ta.value.trim();if(!t)return toast("Type what you ate or did");close();tellClaude(t)};
+  if(h.q("#lgMic"))h.q("#lgMic").onclick=async()=>{if(!hasAI())return needKey();const typed=ta.value.trim(),t=await listen();if(!t)return;close();tellClaude((typed?typed+" ":"")+t,null,t)};
   h.querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{const l=b.dataset.l,t=ta.value.trim();
-    if(l==="photo"){if(!getKey())return needKey();try{const img=await pickPhoto();close();tellClaude(t,img)}catch(e){if(e.message!=="none")toast(e.message)}return}
+    if(l==="photo"){if(!hasAI())return needKey();try{const img=await pickPhoto();close();tellClaude(t,img)}catch(e){if(e.message!=="none")toast(e.message)}return}
     close();
     if(l==="label")return labelFlow();
     if(l==="scan")return scanFlow(f=>addSheet(guessMeal(),f));
@@ -683,7 +753,7 @@ function coach(){
   $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on");ckSave()});
   ["ckWhere","ckNote"].forEach(id=>{$(id).addEventListener("input",ckSave);$(id).addEventListener("change",ckSave)});
   mjCard();
-  const ch=S.chat,has=!!getKey();
+  const ch=S.chat,has=!!hasAI();
   $("cCoach").innerHTML=`<div class="askh"><h2>Claude coach</h2>${ch&&ch.view.length?'<button class="sm" id="coNew">New chat</button>':""}</div>
   ${has?"":`<p class="note" style="margin-top:0">Add your API key in More → Claude to use the coach.</p>`}
   <div class="quick"><button data-q="day">How did today go?</button><button data-q="week">Weekly review</button><button data-q="eat">What should I eat now?</button><button data-q="lift">Next workout: what weights?</button></div>
@@ -744,7 +814,7 @@ const COACH_SYS=`You are my personal nutrition and training coach inside my Fuel
 - You are not a doctor. For persistent pain, injection side effects or anything medical, tell me to check with my doctor.
 - Plain text with simple "- " bullets and **bold**; no tables.`;
 async function coachAsk(q,{fresh,days}){
-  if(!getKey())return needKey();
+  if(!hasAI())return needKey();
   if(coachBusy)return toast("Claude is still answering");
   if(fresh||!S.chat)S.chat={msgs:[],view:[]};
   const content=S.chat.msgs.length?q:`${coachContext(days||7)}\n\nMY QUESTION: ${q}`;
@@ -932,14 +1002,23 @@ $("phAdd").onclick=async()=>{try{const img=await pickPhoto();await idbDo("readwr
 
 /* ---------- more ---------- */
 function more(){
-  const k=getKey(),m=S.ai[iso(new Date()).slice(0,7)];
-  $("aiCard").innerHTML=k?`<h2>Claude</h2><p style="margin:0">Connected · key ending <b>…${esc(k.slice(-4))}</b></p><p class="note">This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}. Model: Claude Opus 5.5.</p><div class="mrow"><button class="sm" id="aiTest">Test</button><button class="sm danger" id="aiDel">Remove key</button></div>`
+  const k=getKey(),m=S.ai[iso(new Date()).slice(0,7)],R=aiRem(),pc=pushCfg();aiStatus();
+  const use=`This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}. Model: Claude Opus 5.5.`;
+  const cfSteps=`<ol class="steps"><li>On console.anthropic.com: add credit, set a monthly limit, then API keys → Create key → Copy.</li><li>Go to <b>dash.cloudflare.com</b> → Workers &amp; Pages → <b>fuel-train-push</b> → Settings → Variables and Secrets → Add.</li><li>Type: <b>Secret</b>. Name: <b>ANTHROPIC_API_KEY</b>. Paste the key as the value, then Deploy.</li><li>Come back here and tap Check again.</li></ol>`;
+  if(!k&&R.claude){$("aiCard").innerHTML=`<h2>Claude</h2><p style="margin:0">Connected through your Cloudflare server ✓</p><p class="note">Nothing to enter on this phone. Voice: ${R.voice?"on":"not available"}. ${use}</p><div class="mrow"><button class="sm" id="aiTest">Test</button></div>`;
+    $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}};}
+  else if(!k&&R.owner){$("aiCard").innerHTML=`<h2>Claude</h2><p class="note" style="margin-top:0">This phone is linked to your Cloudflare server. Put your Anthropic API key there once and you never have to enter it in the app:</p>${cfSteps}<button class="pri" id="aiRe" style="width:100%;margin-top:8px">Check again</button>
+    <details style="margin-top:10px"><summary class="note">Or keep the key on this phone only</summary><div class="fixrow"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button id="aiPaste">Paste</button></div><button id="aiSave" style="width:100%;margin-top:8px">Save key on this phone</button></details>`;
+    $("aiRe").onclick=async()=>{const b=busy("Checking…");await aiStatus(true);b.done();if(!aiRem().claude)toast("No key there yet. It can take a minute after you deploy.",3500)};}
+  else $("aiCard").innerHTML=k?`<h2>Claude</h2><p style="margin:0">Connected · key ending <b>…${esc(k.slice(-4))}</b></p><p class="note">This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}. Model: Claude Opus 5.5.</p><div class="mrow"><button class="sm" id="aiTest">Test</button><button class="sm danger" id="aiDel">Remove key</button></div>`
     :`<h2>Claude</h2><p class="note" style="margin-top:0">Turns on meal photos, label reading, Tell Claude and the coach. Uses your own Anthropic API key, paid per use (about 2–4 cents a photo).</p>
     <ol class="steps"><li>Go to <b>console.anthropic.com</b> and sign in (separate from your Claude app subscription).</li><li>Billing: add credit (for example $10) and set a monthly spending limit.</li><li>API keys → Create key, copy it.</li><li>Paste it here. It stays on this phone only; it is never in backups or on GitHub.</li></ol>
-    <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" style="margin-top:8px"><button class="pri" id="aiSave" style="width:100%;margin-top:8px">Save key</button>`;
+    <div class="fixrow"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button id="aiPaste">Paste</button></div><button class="pri" id="aiSave" style="width:100%;margin-top:8px">Save key</button>
+    ${pc&&pc.id?"":'<p class="note">Tip: turn on Reminders below first. Your phone can then use a key stored in Cloudflare, so you never enter it here.</p>'}`;
   if(k){$("aiDel").onclick=()=>{if(!confirm("Remove the API key from this phone?"))return;try{localStorage.removeItem(KKEY)}catch(e){}render()};
     $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}}}
-  else $("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
+  if($("aiPaste"))$("aiPaste").onclick=async()=>{try{const t=((await navigator.clipboard.readText())||"").trim();if(!t)return toast("The clipboard is empty. Copy the key first.");$("aiKey").value=t;$("aiSave").click()}catch(e){toast("Couldn't read the clipboard. Allow pasting when iPhone asks.",3500)}};
+  if($("aiSave"))$("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
   kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
   $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
   $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.foods=S.foods.filter(f=>f.id!==b.dataset.rm);for(const c in S.barcodes)if(S.barcodes[c]===b.dataset.rm)delete S.barcodes[c];save();render()});
@@ -1070,7 +1149,7 @@ function kbSettings(){const el=$("kbCard");if(!el)return;
 /* ---------- render ---------- */
 function render(){header();({today,food,train,coach,trends,more})[tab]()}
 {const q=new URLSearchParams(location.search).get("d");if(q&&/^\d{4}-\d{2}-\d{2}$/.test(q)){cur=parse(q);history.replaceState(null,"",location.pathname)}}
-render();pushSync(2000);
+render();pushSync(2000);setTimeout(()=>aiStatus(true),1200);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pushSync(0,true);else pushSync(1500)});
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=new Date();if(iso(t)!==D()&&tab==="today"){cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()}}});

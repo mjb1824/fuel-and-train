@@ -68,11 +68,13 @@ async function ai(req, env, path) {
   const cur = await env.KV.get("dev:" + id, "json");
   if (!cur || cur.secret !== secret) return json({ error: "auth" }, 403);
   if (!cur.owner) return json({ error: "not owner" }, 403);
-  if (path === "/ai-status") return json({ ok: true, claude: !!env.ANTHROPIC_API_KEY, voice: !!env.AI });
+  // Accept the secret under any capitalisation (e.g. "Anthropic_API_Key" typed in the dashboard).
+  const KEY = env.ANTHROPIC_API_KEY || (Object.entries(env).find(([k, v]) => /^anthropic[_-]?api[_-]?key$/i.test(k) && typeof v === "string") || [])[1];
+  if (path === "/ai-status") return json({ ok: true, claude: !!KEY, voice: !!env.AI });
   if (path === "/claude") {
-    if (!env.ANTHROPIC_API_KEY) return json({ error: "nokey" }, 503);
+    if (!KEY) return json({ error: "nokey" }, 503);
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", body: req.body,
-      headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": req.headers.get("anthropic-version") || "2026-10-21" } });
+      headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": req.headers.get("anthropic-version") || "2026-10-21" } });
     return new Response(r.body, { status: r.status, headers: { "content-type": "application/json", ...cors } });
   }
   // /transcribe: body is base64 WAV (16 kHz mono) as plain text

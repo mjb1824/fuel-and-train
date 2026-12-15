@@ -101,7 +101,8 @@ const entries=d=>S.log.filter(e=>e.date===d);
 // Calorie target = plan target for the day type + any adjustment applied from a date onwards (Trends → Calorie targets).
 const adjOf=d=>{let a=0;for(const x of S.adj||[])if(x.from<=d)a=x.kcal;return a};
 const goalOf=d=>TYPES[dtype(d)][1]+adjOf(d);
-const dayDone=d=>!!dayO(d).complete;
+// A day is complete once it's over (after midnight) and has food logged.
+const dayDone=d=>d<iso(new Date())&&entries(d).length>0;
 // A day counts in averages when it's finished: marked complete, or a past day with at least 60% of its target logged.
 const fullDay=d=>{const k=tot(d).kcal;if(k<=0)return false;if(dayDone(d))return true;return d<iso(new Date())&&k>=0.6*goalOf(d)};
 const tot=d=>entries(d).reduce((a,e)=>{for(const k of MK)a[k]+=+e[k]||0;return a},{kcal:0,p:0,c:0,f:0,fib:0});
@@ -137,13 +138,11 @@ function dayKind(d,P){if(P.acts.some(a=>a[0]==="padel"&&!/optional/i.test(a[2]||
 const actShort=([k,m,l])=>(l||PROG[k].n).split(/ \(| ·/)[0];
 function header(){
   const d=D(),P=planOf(d),[kind,label]=dayKind(d,P),today=d===iso(new Date());
-  const acts=P.acts.filter(a=>a[0]!=="walk").map(actShort);
   document.querySelector("header").className="k-"+kind;
   const tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.content={padel:"#b5520f",rec:"#1f5fa8",train:"#1d6b44"}[kind];
   $("dTitle").textContent=cur.toLocaleDateString(undefined,{weekday:"long"});
   $("dDate").textContent=(today?"Today · ":"")+cur.toLocaleDateString("en-GB",{day:"numeric",month:"long"});
   $("dKind").textContent=label;
-  $("dSub").textContent=(acts.length?acts.join(" + "):"Rest")+" · Week "+(P.week+1);
 }
 $("prev").onclick=()=>{cur.setDate(cur.getDate()-1);cur=new Date(cur);render()};
 $("next").onclick=()=>{cur.setDate(cur.getDate()+1);cur=new Date(cur);render()};
@@ -233,7 +232,7 @@ function foodCatalog(){return allFoods().map(f=>`${f.id} | ${f.name} | per ${f.u
 function recipeCatalog(){return Object.values(R).filter(r=>r.it).map(r=>r.n+": "+r.it.map(([id,q])=>id+" "+q).join(", ")).join("\n")}
 function dayFacts(d){
   const t=tot(d),es=entries(d),W=Object.values(S.works).filter(w=>w.date===d&&w.done),c=S.checks[d],o=dayO(d);
-  const L=[`## ${parse(d).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"short"})} (${d}) · plan: ${planOf(d).type} · target ${goalOf(d)} kcal${dayDone(d)?" · day marked complete":es.length&&d<iso(new Date())&&!fullDay(d)?" · probably not fully logged":""}`];
+  const L=[`## ${parse(d).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"short"})} (${d}) · plan: ${planOf(d).type} · target ${goalOf(d)} kcal${es.length&&d<iso(new Date())&&!fullDay(d)?" · probably not fully logged":""}`];
   L.push(es.length?`Food: ${r0(t.kcal)} kcal, protein ${r0(t.p)} g, carbs ${r0(t.c)} g, fat ${r0(t.f)} g, fiber ${r0(t.fib)} g. `+MEALS.map(m=>{const x=es.filter(e=>e.meal===m);return x.length?m+": "+x.map(e=>`${e.name} (${e.qtyTxt||""}, ${r0(e.kcal)} kcal, ${r0(e.p)} g P)`).join("; "):""}).filter(Boolean).join(" | "):"Food: nothing logged");
   L.push("Training: "+(W.length?W.map(w=>(PROG[w.kind]?PROG[w.kind].n:w.kind)+(w.minutes?" "+w.minutes+" min":"")+(w.sets&&Object.keys(w.sets).length?": "+Object.entries(w.sets).map(([n,ss])=>n+" "+ss.map(s=>(s.kg||"BW")+"×"+s.reps).join(", ")).join("; "):"")).join(" | "):"none logged"));
   const b=[S.body[d]!=null?"weight "+S.body[d]+" kg":"",S.waist[d]!=null?"waist "+S.waist[d]+" cm":"",o.steps!=null?o.steps+" steps":""].filter(Boolean);if(b.length)L.push("Body: "+b.join(", "));
@@ -245,7 +244,36 @@ function coachContext(n){
   const ds=[];for(let i=n-1;i>=0;i--)ds.push(addDays(D(),-i));
   const now=new Date();
   const mjL=mjDoses().slice(-6).map(x=>x.date+(x.dose?" "+x.dose+" mg":"")).join(", "),a=adjOf(D());
-  return `${PROFILE}${a?`\nCALORIE TARGETS ARE CURRENTLY ADJUSTED by ${a>0?"+":""}${a} kcal on every day type (from the weight trend).`:""}${mjL?`\nRECENT MOUNJARO INJECTIONS: ${mjL}. Next due ${mjNext()}.`:""}\n\nNOW: ${now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${now.toTimeString().slice(0,5)}. The day I'm looking at in the app is ${D()}.\n\nMY LOG, last ${n} days (days with nothing logged may just be unlogged):\n${ds.map(dayFacts).join("\n\n")}\n\nTODAY'S PLAN: ${planOf(D()).meals.map(m=>m.slot+": "+m.r.n).join("; ")}. Workouts: ${planOf(D()).acts.map(a=>a[2]||PROG[a[0]].n).join(", ")}.`;
+  return `${PROFILE}${a?`\nCALORIE TARGETS ARE CURRENTLY ADJUSTED by ${a>0?"+":""}${a} kcal on every day type (from the weight trend).`:""}${mjL?`\nRECENT MOUNJARO INJECTIONS: ${mjL}. Next due ${mjNext()}.`:""}${kitchenList().length?`\nMY KITCHEN (what I have at home, updated ${new Date(S.kitchen.at).toISOString().slice(0,10)}): ${kitchenList().map(v=>v.name+(v.qty?" "+v.qty:"")).join(", ")}.`:""}\n\nNOW: ${now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${now.toTimeString().slice(0,5)}. The day I'm looking at in the app is ${D()}.\n\nMY LOG, last ${n} days (days with nothing logged may just be unlogged):\n${ds.map(dayFacts).join("\n\n")}\n\nTODAY'S PLAN: ${planOf(D()).meals.map(m=>m.slot+": "+m.r.n).join("; ")}. Workouts: ${planOf(D()).acts.map(a=>a[2]||PROG[a[0]].n).join(", ")}.`;
+}
+
+/* ---------- Apple Health steps (an iPhone Shortcut sends the count to the Worker) ---------- */
+const HKK="fueltrain-hk";
+const hkCfg=()=>{try{return JSON.parse(localStorage.getItem(HKK)||"null")||{}}catch(e){return{}}};
+const hkSet=c=>{try{localStorage.setItem(HKK,JSON.stringify(c))}catch(e){}};
+let stepsAt=0;
+async function stepsPull(force){const c=pushCfg(),hk=hkCfg();if(!c||!c.id||!hk.key||!PUSH_URL)return;if(!force&&Date.now()-stepsAt<6e4)return;stepsAt=Date.now();
+  try{const r=await pushPost("/steps-get",{device:c.id,secret:c.secret});if(!r.ok)return;const j=await r.json();let ch=false;
+    for(const[d,n]of Object.entries(j.steps||{})){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!(n>=0))continue;const o=dayO(d);
+      if(o.steps==null||o.stepsSrc!=="manual"||n>o.steps){if(o.steps!==n||o.stepsSrc!=="health"){S.days[d]={...o,steps:n,stepsSrc:"health"};ch=true}}}
+    if(j.at&&j.at!==hk.last){hkSet({...hkCfg(),last:j.at});ch=true}
+    if(ch){save();render()}}catch(e){}}
+async function hkSheet(){
+  const c=pushCfg();if(!c||!c.id)return toast("Turn on Reminders in More first. Steps use the same server.",3500);
+  let hk=hkCfg();
+  if(!hk.key){const b=busy("Making your link…");try{const r=await pushPost("/steps-key",{device:c.id,secret:c.secret});const j=await r.json();b.done();if(!r.ok||!j.key)throw 0;hk={...hk,key:j.key};hkSet(hk)}catch(e){b.done();return toast("Couldn't reach your server. Try again.",3000)}}
+  const link=`${PUSH_URL}/steps?k=${hk.key}&n=`;
+  const h=sheet("Steps from Apple Health",`<p style="margin-top:0">Apple doesn't let web apps read Health, so a Shortcut on your iPhone sends today's step count to your Fuel &amp; Train server, and the app picks it up. One-time setup, about 2 minutes:</p>
+    <ol class="steps"><li>Tap <b>Copy link</b> below.</li>
+    <li>Open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>. Pick <b>21:00</b>, <b>Daily</b>, and <b>Run Immediately</b>. Tap Next → <b>New Blank Automation</b>.</li>
+    <li>Add the action <b>Find Health Samples</b>. Set it to <b>Type is Steps</b> and <b>Start Date is Today</b>.</li>
+    <li>Add <b>Calculate Statistics</b> and set it to <b>Sum</b> of Health Samples.</li>
+    <li>Add <b>Get Contents of URL</b>. Paste the link, then tap right at its end (after <b>n=</b>) and pick the <b>Statistics</b> variable from the bar above the keyboard.</li>
+    <li>Tap Done. Make 2 more the same way for <b>13:00</b> and <b>17:00</b> so steps update during the day.</li></ol>
+    <p class="note">iPhone only lets Shortcuts read Health while the phone is unlocked, so a run at a moment it's locked is skipped; the next one catches up.</p>
+    <button class="pri" id="hkCopy" style="width:100%">Copy link</button><button id="hkChk" style="width:100%;margin-top:8px">Check for steps now</button>`);
+  h.q("#hkCopy").onclick=async()=>{try{await navigator.clipboard.writeText(link);toast("Link copied")}catch(e){prompt("Copy this link",link)}};
+  h.q("#hkChk").onclick=async()=>{const b=busy("Checking…");await stepsPull(true);b.done();const x=hkCfg();toast(x.last?"Connected ✓ "+(dayO(iso(new Date())).steps??0).toLocaleString()+" steps today":"Nothing yet. Run the automation once from Shortcuts (tap it, then ▶).",3500)};
 }
 
 /* ---------- voice ---------- */
@@ -415,7 +443,7 @@ function today(){
   const d=D(),P=planOf(d),isToday=d===iso(new Date());
   const ban=[];
   if(isToday&&[1,4].includes(parse(d).getDay())&&!S.checks[d])ban.push(`<div class="banner"><span>Twice-weekly check-in: how are you feeling? 3 taps.</span><button class="sm pri" data-b="check">Check in</button></div>`);
-  {const nx=mjNext();if(isToday&&nx&&nx<=d&&!S.mj[d]&&addDays(nx,3)>=d)ban.push(`<div class="banner"><span>Mounjaro injection due${nx===d?" today":""}.</span><button class="sm pri" data-b="mj">Log it</button></div>`)}
+  {const nx=mjNext();if(isToday&&nx===d&&!S.mj[d])ban.push(`<div class="banner"><span>Mounjaro injection today.</span><button class="sm pri" data-b="mj">Log it</button></div>`)}
   if(S.log.length>10&&(!S.backupAt||Date.now()-S.backupAt>7*864e5))ban.push(`<div class="banner"><span>Your log is only on this phone. Last backup: ${S.backupAt?new Date(S.backupAt).toLocaleDateString():"never"}.</span><button class="sm" data-b="backup">Back up</button></div>`);
   $("tBanner").innerHTML=ban.join("");
   $("tBanner").querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>b.dataset.b==="check"?go("coach"):b.dataset.b==="mj"?mjSheet(d):$("exp").click());
@@ -427,70 +455,13 @@ function today(){
   $("woEdit").onclick=()=>workEdit(d);
   $("woAddT").onclick=()=>addWorkout(d);
   $("goTrain").onclick=()=>go("train");
-  shopCard(d);
 }
-// "Day complete": tells averages and reminders that this day is fully logged.
-function doneRow(d){if(d>iso(new Date())||!entries(d).length)return "";
-  return dayDone(d)?`<div class="donerow"><span class="tag ok">✓ Day complete</span><span class="note" style="margin:0">Counts in your averages.</span><button class="linkb" data-dn="0">Undo</button></div>`
-    :`<div class="donerow"><button class="sm" data-dn="1">✓ Mark day complete</button><span class="note" style="margin:0">Tap when everything you ate is logged.</span></div>`}
-function bindDone(root,d){root.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>{const on=b.dataset.dn==="1",o={...dayO(d)};if(on)o.complete=true;else delete o.complete;S.days[d]=o;save();toast(on?"Day marked complete":"Day not complete");render()})}
 function logRecipe(r,meal,planIdx,mult){
   const by=foodById(),x=recipeMacros(r,by),m=mult||1,v={};for(const k of MK)v[k]=x[k]*m;
   S.log.push({id:uid(),date:D(),meal,name:r.n,qtyTxt:r.it?"1 portion":"estimate",qtyBase:r.it?"1 portion":"estimate",mult:m,base:x,src:r.est?"est":(r.it.some(([id])=>by[id]&&by[id].src!=="label")?"mix":"label"),items:r.it||null,plan:planIdx,ts:Date.now(),...v});
   const e=S.log[S.log.length-1];if(m!==1)e.qtyTxt=portionTxt(m);save();
 }
 const portionTxt=m=>(m===0.5?"½":m===1.5?"1½":m===0.75?"¾":m===1.25?"1¼":r1(m))+" portion"+(m>1?"s":"");
-/* shopping: built from the meals actually planned between this shop and the next */
-function nextShop(d){for(let i=0;i<7;i++){const x=addDays(d,i);if(SHOP[parse(x).getDay()])return x}return null}
-function shopWindow(sd){const ds=[sd];for(let i=1;i<7;i++){const x=addDays(sd,i);if(SHOP[parse(x).getDay()])break;ds.push(x)}return ds}
-function shopNeed(sd){
-  const need={},batches={};let padel=false;
-  for(const d of shopWindow(sd)){if(dayO(d).padel||planOf(d).acts.some(a=>a[0]==="padel"))padel=true;
-    for(const m of planOf(d).meals){const r=m.r;if(!r||!r.it)continue;
-      if(r.batch){(batches[r.n]=batches[r.n]||{r,n:0}).n++;continue}
-      for(const[id,q]of r.it)need[id]=(need[id]||0)+q}}
-  for(const{r,n}of Object.values(batches)){const mult=Math.ceil(n/r.batch)*r.batch;for(const[id,q]of r.it)need[id]=(need[id]||0)+q*mult}
-  return{need,padel};
-}
-const gTxt=q=>q>=1000?r1(q/1000)+" kg":Math.ceil(q/50)*50+" g";
-function shopItemText(f,q){
-  const nm=f.name.replace(/\s*\(.*?\)/g,"").replace(/,.*$/,"").trim(),pk=PACK[f.id];
-  if(STORE.pantry.includes(f.id))return nm+" ("+(f.unit==="g"?"~"+gTxt(q):(Math.ceil(q*2-1e-9)/2)+" "+f.serving+(q>1&&!/tbsp|tsp/.test(f.serving)?"s":""))+")";
-  if(f.unit!=="g")return nm+" ×"+Math.ceil(q-1e-9);
-  if(pk){const n=Math.max(1,Math.ceil(q/pk[0]-0.15));return nm+" ×"+n+" ("+(pk[1]||"~"+gTxt(q))+")"}
-  return nm+" "+(f.id==="milk-lf"?r1(q/1000)+" L":gTxt(q));
-}
-function shopLists(sd){
-  const sh=SHOP[parse(sd).getDay()],X=S.shopx[sd]||{},hide=X.hide||[],by=foodById(),{need,padel}=shopNeed(sd);
-  const L={shuk:[],ampm:[],pantry:[]};
-  for(const f of allFoods()){const q=need[f.id];if(!q)continue;const where=STORE.pantry.includes(f.id)?"pantry":STORE.shuk.includes(f.id)?"shuk":"ampm";L[where].push({k:"f-"+f.id,t:shopItemText(f,q)})}
-  sh.shuk.forEach((t,i)=>L.shuk.push({k:"s"+i,t}));sh.ampm.forEach((t,i)=>L.ampm.push({k:"a"+i,t}));
-  if(padel)L.ampm.push({k:"padel",t:"Electrolytes (padel this week)"});
-  for(const w of["shuk","ampm"])L[w].push(...(((X.add||{})[w])||[]));
-  for(const w in L)L[w]=L[w].filter(x=>!hide.includes(x.k));
-  return{...L,hidden:hide.length,days:shopWindow(sd)};
-}
-function shopCard(d){
-  const sd=nextShop(d),el=$("tShop");if(!sd||(sd!==d&&addDays(d,1)!==sd)){el.hidden=true;return}el.hidden=false;
-  const L=shopLists(sd),ck=S.shop[sd]||{},when=sd===d?"today":parse(sd).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"short"});
-  const n=L.shuk.length+L.ampm.length,left=[...L.shuk,...L.ampm].filter(x=>!ck[x.k]).length;
-  const span=L.days.length>1?parse(L.days[0]).toLocaleDateString(undefined,{weekday:"short"})+"–"+parse(L.days[L.days.length-1]).toLocaleDateString(undefined,{weekday:"short"}):"";
-  const list=(arr,which)=>arr.map(x=>`<div class="shi ${ck[x.k]?"done":""}"><label><input type="checkbox" data-s="${x.k}" ${ck[x.k]?"checked":""}><span>${esc(x.t)}</span></label><button class="x sm" data-h="${x.k}" data-w="${which}" aria-label="Remove">×</button></div>`).join("")||'<p class="note">Nothing on this list.</p>';
-  el.innerHTML=`<div class="askh"><div><h2>Shopping · ${esc(when)}</h2><p class="note" style="margin:2px 0 0">For your meals ${span}, edits included</p></div><button class="sm" id="shShare">Share</button></div>
-  <h3 style="margin-top:4px">Shuk</h3><div class="shop">${list(L.shuk,"shuk")}</div><h3 style="margin-top:14px">AM:PM / online</h3><div class="shop">${list(L.ampm,"ampm")}</div>
-  ${L.pantry.length?`<h3 style="margin-top:14px">Check you have</h3><div class="shop">${list(L.pantry,"pantry")}</div>`:""}
-  <div class="fixrow"><input id="shNew" placeholder="Add an item"><select id="shWhere" style="width:auto"><option value="shuk">Shuk</option><option value="ampm">AM:PM</option></select><button id="shAdd">Add</button></div>
-  <div class="mrow">${L.hidden?`<button class="sm" id="shReset">Restore ${L.hidden} removed item${L.hidden>1?"s":""}</button>`:""}</div>`;
-  const X=()=>(S.shopx[sd]=S.shopx[sd]||{add:{shuk:[],ampm:[]},hide:[]});
-  el.querySelectorAll("[data-s]").forEach(c=>c.onchange=()=>{S.shop[sd]={...(S.shop[sd]||{}),[c.dataset.s]:c.checked};save();c.closest(".shi").classList.toggle("done",c.checked)});
-  el.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>{const x=X(),k=b.dataset.h;if(k.startsWith("x")){x.add[b.dataset.w]=(x.add[b.dataset.w]||[]).filter(i=>i.k!==k)}else x.hide=[...(x.hide||[]),k];save();render()});
-  $("shAdd").onclick=()=>{const t=$("shNew").value.trim();if(!t)return;const x=X();x.add=x.add||{shuk:[],ampm:[]};(x.add[$("shWhere").value]=x.add[$("shWhere").value]||[]).push({k:"x"+uid(),t});if(typeof vkClose==="function")vkClose();save();render()};
-  if($("shReset"))$("shReset").onclick=()=>{X().hide=[];save();render()};
-  $("shShare").onclick=async()=>{const L2=shopLists(sd),c2=S.shop[sd]||{},f=a=>a.filter(x=>!c2[x.k]).map(x=>"• "+x.t).join("\n");
-    const text=`Shopping ${when}\n\nShuk\n${f(L2.shuk)}\n\nAM:PM / online\n${f(L2.ampm)}`+(L2.pantry.length?`\n\nCheck you have\n${f(L2.pantry)}`:"");
-    try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==="AbortError")return}
-    try{await navigator.clipboard.writeText(text);toast("Copied")}catch(e){toast("Could not share")}};
-}
 
 /* ---------- add a workout you did (extra padel, a walk, anything not planned) ---------- */
 function addWorkout(d){
@@ -599,15 +570,54 @@ function food(){
   const y=addDays(d,-1);
   $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+e.kcal,0),p=es.reduce((a,e)=>a+e.p,0),ye=entries(y).filter(e=>e.meal===m);
     return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
-    <div class="mrow"><button class="sm" data-add="${m}">+ ${m}</button>${!es.length&&ye.length?`<button class="sm" data-copy="${m}">Copy yesterday (${r0(ye.reduce((a,e)=>a+e.kcal,0))} kcal)</button>`:""}${es.length?`<button class="sm" data-fav="${m}">☆ Save as favourite</button>`:""}</div>`}).join("")+`${doneRow(d)}<p class="note">Tap an entry to change the amount, what was in it, the meal, or delete it.</p>`;
-  bindDone($("diary"),d);
+    <div class="mrow"><button class="sm" data-add="${m}">+ ${m}</button>${!es.length&&ye.length?`<button class="sm" data-copy="${m}">Copy yesterday (${r0(ye.reduce((a,e)=>a+e.kcal,0))} kcal)</button>`:""}${es.length?`<button class="sm" data-fav="${m}">☆ Save as favourite</button>`:""}</div>`}).join("")+`<p class="note">Tap an entry to change the amount, what was in it, the meal, or delete it.</p>`;
   $("diary").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const e=S.log.find(x=>x.id===b.dataset.ed);if(e)editSheet(e)});
   $("diary").querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addSheet(b.dataset.add));
   $("diary").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{const m=b.dataset.copy;entries(y).filter(e=>e.meal===m).forEach(e=>{const{plan,...rest}=e;S.log.push({...rest,id:uid(),date:d,ts:Date.now()})});save();toast("Copied");render()});
   $("diary").querySelectorAll("[data-fav]").forEach(b=>b.onclick=()=>{const m=b.dataset.fav,es=entries(d).filter(e=>e.meal===m);const name=prompt("Name this favourite",es.length===1?es[0].name:"My "+m.toLowerCase());if(!name)return;
     S.favs=[{id:uid(),name,entries:es.map(({id,date,ts,plan,meal,...r})=>r)},...S.favs];save();toast("Saved to favourites")});
+  kitchenCard();
 }
 $("addBtn").onclick=()=>logSheet();$("fab").onclick=()=>logSheet();
+/* ---------- my kitchen: what's in the fridge and cupboards ---------- */
+const PLACES=["Fridge","Freezer","Fruit & veg","Cupboard"];
+const KITCHEN_SCHEMA={type:"object",additionalProperties:false,required:["items","note"],properties:{
+  items:{type:"array",items:{type:"object",additionalProperties:false,required:["name","qty","place"],properties:{name:{type:"string",description:"Short English name, e.g. Eggs, Cottage cheese 5%, Chicken breast"},qty:{type:"string",description:"Short amount, e.g. 10, 1 kg, 2 packs, half left. Empty if unknown."},place:{type:"string",enum:PLACES}}}},
+  note:{type:"string",description:"One short sentence: what changed, or what you weren't sure about. Empty if nothing."}}};
+const kitchenList=()=>(S.kitchen&&S.kitchen.items)||[];
+function kitchenCard(){const el=$("kitchen");if(!el)return;const it=kitchenList(),at=S.kitchen&&S.kitchen.at;
+  el.innerHTML=`<div class="askh"><h2>My kitchen</h2>${at?`<span class="note" style="margin:0">updated ${new Date(at).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})}</span>`:""}</div>
+  <p class="note" style="margin-top:0">${it.length?"What you have at home. Claude uses it for advice; nothing here is logged as eaten.":"Tell Claude what you bought or have at home, or snap the fridge or a receipt. Nothing here is logged as eaten; it's so you and Claude know what's in stock."}</p>
+  <div class="mrow">${canVoice()?'<button class="sm pri" id="kSpeak">🎤 Tell</button>':""}<button class="sm" id="kPhoto">${CAM} Photo</button></div>
+  <div class="fixrow"><input id="kText" placeholder="e.g. bought 10 eggs and 2 cottage · finished the milk"><button id="kGo">Update</button></div>
+  ${it.length?PLACES.map(p=>{const x=it.map((v,i)=>({...v,i})).filter(v=>v.place===p);return x.length?`<h3 style="margin-top:12px">${p}</h3><div class="kit">${x.map(v=>`<span class="kchip">${esc(v.name)}${v.qty?` <small>${esc(v.qty)}</small>`:""}<button data-kx="${v.i}" aria-label="Remove ${esc(v.name)}">×</button></span>`).join("")}</div>`:""}).join(""):""}`;
+  if($("kSpeak"))$("kSpeak").onclick=async()=>{if(!hasAI())return needKey();const t=await listen("What did you buy or use up?");if(t)kitchenUpdate(t,null,t)};
+  $("kPhoto").onclick=async()=>{if(!hasAI())return needKey();try{const img=await pickPhoto();kitchenUpdate($("kText").value.trim(),img)}catch(e){if(e.message!=="none")toast(e.message)}};
+  $("kGo").onclick=()=>{const t=$("kText").value.trim();if(!t)return toast("Type what you bought or used up");if(typeof vkClose==="function")vkClose();kitchenUpdate(t)};
+  el.querySelectorAll("[data-kx]").forEach(b=>b.onclick=()=>{const l=[...kitchenList()];l.splice(+b.dataset.kx,1);S.kitchen={items:l,at:Date.now()};save();render()});
+}
+async function kitchenUpdate(text,img,said){
+  if(!hasAI())return needKey();
+  const cur=kitchenList().map(v=>`${v.place} | ${v.name} | ${v.qty}`).join("\n")||"(empty)";
+  const content=[];if(img)content.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:img.data}});
+  content.push({type:"text",text:`CURRENT LIST (place | name | amount):\n${cur}\n\n${img?"Photo (fridge, cupboard, shopping or a receipt)."+(text?" My notes: "+text:""):"What I said: "+text}`});
+  const b=busy(img?"Claude is looking at your photo…":"Updating your kitchen…");
+  try{const res=await claude({system:`You keep the list of food I have at home (Israel; receipts and packs are often in Hebrew: translate names to short English). Apply what I tell you or what the photo shows to CURRENT LIST and return the complete updated list.
+- Bought or have: add it, or increase the amount of a matching item. A fridge or cupboard photo shows what's there now for that place: add what you see and keep other places as they are.
+- Finished, used up, threw away: remove it. Used some: lower the amount.
+- Keep items I didn't mention unchanged. Merge duplicates. Skip non-food (bags, cleaning products).
+- place: Fridge, Freezer, Fruit & veg (fresh produce kept out or in the drawer), Cupboard (dry and long-life).
+- What I say may be a voice transcription: casual, mixed Hebrew and English, with self-corrections. Never ask questions.`,messages:[{role:"user",content}],schema:KITCHEN_SCHEMA,effort:"low",signal:b.signal});b.done();kitchenReview(res.data,said)}
+  catch(e){b.done();aiError(e)}}
+function kitchenReview(data,said){
+  const old=new Map(kitchenList().map(v=>[v.name.toLowerCase(),v])),nw=data.items||[],gone=kitchenList().filter(v=>!nw.some(x=>x.name.toLowerCase()===v.name.toLowerCase()));
+  const tag=v=>{const o=old.get(v.name.toLowerCase());return !o?'<span class="tag ok">new</span>':o.qty!==v.qty?'<span class="tag ai">changed</span>':""};
+  const h=sheet("Your kitchen",`${said?`<p class="said">“${esc(said)}”</p>`:""}${data.note?`<p class="note" style="margin-top:0">${esc(data.note)}</p>`:""}
+    ${PLACES.map(p=>{const x=nw.filter(v=>v.place===p);return x.length?`<h3 style="margin-top:10px">${p}</h3>${x.map(v=>`<div class="li"><div>${esc(v.name)}${v.qty?` <small style="display:inline">${esc(v.qty)}</small>`:""}${tag(v)}</div></div>`).join("")}`:""}).join("")}
+    ${gone.length?`<p class="note">Removed: ${gone.map(v=>esc(v.name)).join(", ")}</p>`:""}
+    <button class="pri" id="kSave" style="width:100%;margin-top:12px">Save</button>`);
+  h.q("#kSave").onclick=()=>{S.kitchen={items:nw.map(({name,qty,place})=>({name,qty,place})),at:Date.now()};save();dropOverlay(h);toast("Kitchen updated");render()};
+}
 function guessMeal(){const h=new Date().getHours();return h<11?"Breakfast":h<15?"Lunch":h<18?"Snacks":"Dinner"}
 function editSheet(e){
   const by=foodById(),f=e.foodId&&by[e.foodId],byQty=!!(f&&e.qty),mult=e.mult||1;
@@ -687,37 +697,64 @@ function suggest(k,[n,kg,s,r],d){
   if(full){const inc=/^DB/.test(n)?(lkg<10?1:2):2.5,nk=r1(lkg+inc);return{kg:nk,up:true,last:sets,text:`Last: ${lkg} kg × ${last}, goal reached. Go up to ${nk} kg for ${r} reps.`}}
   return{kg:lkg,last:sets,text:`Last: ${lkg} kg × ${last}. Same weight; beat one set (goal ${s}×${target}).`};
 }
+let trainOpen=null;
+const MIN_OPTS=[5,10,15,20,25,30,35,40,45,50,55,60,70,75,80,90,100,105,120,150,180];
+function kgOpts(n,base,cur){
+  // dumbbells: whole kilos; machines: 2.5 kg steps about ±25 kg around the working weight; bodyweight: BW + added weight
+  let o;if(/\bDB\b/.test(n))o=[...Array(Math.max(30,(+base||0)+10))].map((_,i)=>i+1);
+  else if(!base)o=[0,2.5,5,7.5,10,12.5,15,17.5,20];
+  else{const lo=Math.max(2.5,Math.round((base-25)/2.5)*2.5);o=[...Array(21)].map((_,i)=>lo+i*2.5)}
+  if(!base&&!o.includes(0))o=[0,...o];
+  for(const v of[base,cur])if(v!=null&&v!==""&&!o.includes(+v))o.push(+v);
+  return [...new Set(o)].sort((x,y)=>x-y)}
+const sel=(cls,attrs,opts,v,lab)=>`<select class="${cls}" ${attrs} aria-label="${lab}">${opts.map(([val,t])=>`<option value="${val}" ${String(val)===String(v??"")?"selected":""}>${t}</option>`).join("")}</select>`;
 function train(){
-  const d=D(),P=planOf(d),planned=P.acts.map(a=>a[0]);
-  const logged=Object.values(S.works).filter(w=>w.date===d).map(w=>w.kind);
-  const kinds=[...new Set([...planned,...logged])];
-  $("extraK").innerHTML=Object.keys(PROG).filter(k=>!kinds.includes(k)).map(k=>`<option value="${k}">${PROG[k].n}</option>`).join("");
-  $("acts").innerHTML=kinds.map(k=>{const w=S.works[d+"_"+k]||{},pr=PROG[k],a=P.acts.find(x=>x[0]===k);
-    return `<div class="act" data-k="${k}"><div class="h"><label><input type="checkbox" class="dn" ${w.done?"checked":""}><span><span class="dot" style="background:${COL[k]}"></span>${esc((a&&a[2])||pr.n)}</span></label><input class="mn" type="number" inputmode="numeric" value="${w.minutes??(a?a[1]:30)}" aria-label="Minutes"><span class="note" style="margin:0">min</span></div>
-    ${pr.note?`<p class="note">${esc(pr.note)}</p>`:""}${pr.ex?`${exOf(d,k).some(ex=>lastSession(k,ex[0],d))?`<button class="sm same" style="margin-top:8px">Fill in same as last time</button>`:""}<div class="sets"><table>${exOf(d,k).map(ex=>{const[n,kg,s,r]=ex,got=(w.sets||{})[n]||[],sg=suggest(k,ex,d),lr=sg.last||[];return `<tr><td colspan="5" class="exn"><b>${n}</b> <span class="note">${sg.kg?sg.kg+" kg":"BW"} · ${s}×${r}</span><br><span class="sug ${sg.up?"up":""}">${esc(sg.text)}</span></td></tr><tr>${[0,1,2,3].map(i=>i<s?`<td><input data-e="${esc(n)}" data-i="${i}" data-f="kg" type="number" step="0.5" inputmode="decimal" value="${got[i]?.kg??sg.kg}" aria-label="kg"><br><input data-e="${esc(n)}" data-i="${i}" data-f="reps" data-last="${lr[i]?lr[i].reps:""}" data-lkg="${lr[i]?lr[i].kg:""}" type="number" inputmode="numeric" value="${got[i]?.reps??""}" placeholder="${lr[i]?lr[i].reps:r}" aria-label="reps"></td>`:"<td></td>").join("")}<td class="sn">kg<br>reps</td></tr>`}).join("")}</table><p class="note">Grey numbers are last session's reps. Entering reps for your newest set starts a 90 s rest timer.</p></div>`:""}
-    <p class="note svd">${w.ts?"Saved automatically ✓":"Saves automatically as you type"}</p></div>`}).join("");
-  $("acts").querySelectorAll(".act").forEach(el=>{
-    const k=el.dataset.k;
-    const store=()=>{const sets={};
-      el.querySelectorAll("input[data-e]").forEach(i=>{const a=(sets[i.dataset.e]=sets[i.dataset.e]||[]);a[i.dataset.i]=a[i.dataset.i]||{};a[i.dataset.i][i.dataset.f]=i.value===""?null:+i.value});
-      for(const n in sets){sets[n]=sets[n].filter(s=>s&&s.reps);if(!sets[n].length)delete sets[n]}
-      const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked)dn.checked=true;
-      S.works[d+"_"+k]={date:d,kind:k,done:dn.checked,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();
-      el.querySelector(".svd").textContent="Saved automatically ✓"};
-    let tmr=null;const soon=()=>{clearTimeout(tmr);tmr=setTimeout(store,250)};
-    el.querySelectorAll("input[data-e],.mn").forEach(i=>{i.addEventListener("input",soon);i.addEventListener("change",store)});
-    el.querySelector(".dn").onchange=()=>{store();render()};
-    const same=el.querySelector(".same");if(same)same.onclick=()=>{el.querySelectorAll('input[data-f="reps"]').forEach(i=>{if(i.dataset.last){i.value=i.dataset.last;const kg=el.querySelector(`input[data-f="kg"][data-e="${CSS.escape(i.dataset.e)}"][data-i="${i.dataset.i}"]`);if(kg&&i.dataset.lkg)kg.value=i.dataset.lkg}});store();toast("Filled in and saved. Adjust anything that changed.",2600)};
-    el.querySelectorAll('input[data-f="reps"]').forEach(i=>{i.dataset.was=i.value;i.addEventListener("change",()=>{
-      const was=i.dataset.was;i.dataset.was=i.value;if(!i.value||was||d!==iso(new Date()))return;
-      const later=[...el.querySelectorAll(`input[data-f="reps"][data-e="${CSS.escape(i.dataset.e)}"]`)].filter(x=>+x.dataset.i>+i.dataset.i&&x.value);
-      if(!later.length)rest(90)})});
-  });
-  $("steps").value=dayO(d).steps??"";$("weight").value=S.body[d]??"";$("waist").value=S.waist[d]??"";
+  const d=D(),P=planOf(d);
+  const added=Object.values(S.works).filter(w=>w.date===d&&!P.acts.some(a=>a[0]===w.kind)).map(w=>[w.kind,w.minutes||30,null,true]);
+  const list=[...P.acts,...added];
+  if(trainOpen&&!list.some(a=>a[0]===trainOpen))trainOpen=null;
+  $("acts").innerHTML=list.map(([k,min,label,extra])=>{const w=S.works[d+"_"+k]||{},pr=PROG[k],ex=pr.ex?exOf(d,k):[],open=trainOpen===k,mins=w.minutes??min;
+    const head=`<button class="acth" data-tg="${k}" aria-expanded="${open}"><span class="dot" style="background:${COL[k]}"></span><span class="an">${esc(label||pr.n)}${extra?' <span class="tag ai">added</span>':""}</span><span class="note">${mins} min${ex.length?" · "+ex.length+" exercises":""}</span>${w.done?'<span class="tag ok">done</span>':""}<span class="chev">${open?"⌄":"›"}</span></button>`;
+    if(!open)return `<div class="act" data-k="${k}">${head}</div>`;
+    const exs=ex.map(e=>{const[n,kg,s,r]=e,got=(w.sets||{})[n]||[],sg=suggest(k,e,d),ko=kgOpts(n,sg.kg,null);
+      return `<div class="ex"><div class="exh"><b>${esc(n)}</b><span class="note">${sg.kg?sg.kg+" kg":"bodyweight"} · ${s}×${r}</span></div><div class="sug ${sg.up?"up":""}">${esc(sg.text)}</div>
+      ${[...Array(s)].map((_,i)=>{const kv=got[i]?.kg??sg.kg,opts=kgOpts(n,sg.kg,kv).map(v=>[v,v?v+" kg":"BW"]);
+        return `<div class="setrow"><span class="sn">Set ${i+1}</span>${sel("kg",`data-e="${esc(n)}" data-i="${i}" data-f="kg"`,opts,kv,"kg")}<span>×</span>${sel("rp",`data-e="${esc(n)}" data-i="${i}" data-f="reps"`,[["","reps"],...[...Array(25)].map((_,j)=>[j+1,(j+1)+" reps"])],got[i]?.reps??"","reps")}</div>`}).join("")}</div>`}).join("");
+    const canSame=ex.some(e=>lastSession(k,e[0],d));
+    return `<div class="act open" data-k="${k}">${head}<div class="actb">
+      <div class="arow"><label class="rvx" style="margin:0"><input type="checkbox" class="dn" ${w.done?"checked":""}> Done</label>${sel("mn","",MIN_OPTS.includes(+mins)?MIN_OPTS.map(m=>[m,m+" min"]):[...MIN_OPTS,+mins].sort((x,y)=>x-y).map(m=>[m,m+" min"]),mins,"Minutes")}</div>
+      ${pr.note?`<p class="note">${esc(pr.note)}</p>`:""}
+      ${ex.length?`${canSame?'<button class="sm same">Same as last time</button>':""}${exs}<div class="mrow" style="margin-top:10px"><span class="note" style="margin:0">Rest timer</span><button class="sm" data-rest="60">1:00</button><button class="sm" data-rest="90">1:30</button><button class="sm" data-rest="150">2:30</button></div>`:""}
+      <p class="note svd">${w.ts?"Saved ✓":"Saves as you pick"}</p></div></div>`}).join("")+
+    `<button class="sm" id="trAdd" style="margin-top:4px">+ Log something else</button>`;
+  $("trHint").hidden=!!trainOpen;
+  $("acts").querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{trainOpen=trainOpen===b.dataset.tg?null:b.dataset.tg;render();if(trainOpen)setTimeout(()=>{const el=document.querySelector(`.act[data-k="${trainOpen}"]`);if(el)el.scrollIntoView({block:"start",behavior:"smooth"})},30)});
+  $("trAdd").onclick=()=>addWorkout(d);
+  $("acts").querySelectorAll("[data-rest]").forEach(b=>b.onclick=()=>rest(+b.dataset.rest));
+  const el=$("acts").querySelector(".act.open");if(!el)return;
+  const k=el.dataset.k;
+  const store=()=>{const sets={};
+    el.querySelectorAll("select[data-e]").forEach(i=>{const a=(sets[i.dataset.e]=sets[i.dataset.e]||[]);a[i.dataset.i]=a[i.dataset.i]||{};a[i.dataset.i][i.dataset.f]=i.value===""?null:+i.value});
+    for(const n in sets){sets[n]=sets[n].filter(s=>s&&s.reps);if(!sets[n].length)delete sets[n]}
+    const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked)dn.checked=true;
+    S.works[d+"_"+k]={date:d,kind:k,done:dn.checked,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();
+    el.querySelector(".svd").textContent="Saved ✓";const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
+  el.querySelectorAll("select[data-e],.mn").forEach(i=>i.addEventListener("change",store));
+  el.querySelector(".dn").onchange=store;
+  const same=el.querySelector(".same");if(same)same.onclick=()=>{for(const e of exOf(d,k)){const L=lastSession(k,e[0],d);if(!L)continue;L.sets[e[0]].forEach((s,i)=>{const q=f=>el.querySelector(`select[data-e="${CSS.escape(e[0])}"][data-i="${i}"][data-f="${f}"]`);
+      const kg=q("kg"),rp=q("reps");if(kg&&s.kg!=null){if(![...kg.options].some(o=>+o.value===+s.kg))kg.add(new Option(s.kg+" kg",s.kg));kg.value=s.kg}if(rp&&s.reps)rp.value=s.reps})}
+    store();toast("Filled in from last time and saved. Change anything that's different.",2800)};
+  el.querySelectorAll('select[data-f="reps"]').forEach(i=>{i.dataset.was=i.value;i.addEventListener("change",()=>{
+    const was=i.dataset.was;i.dataset.was=i.value;if(!i.value||was||d!==iso(new Date()))return;
+    const later=[...el.querySelectorAll(`select[data-f="reps"][data-e="${CSS.escape(i.dataset.e)}"]`)].filter(x=>+x.dataset.i>+i.dataset.i&&x.value);
+    if(!later.length)rest(90)})});
 }
-$("extraGo").onclick=()=>{const k=$("extraK").value;if(!k)return;S.works[D()+"_"+k]={date:D(),kind:k,done:true,minutes:30,ts:Date.now()};save();render()};
-$("saveBody").onclick=()=>{const s=$("steps").value,w=$("weight").value,wa=$("waist").value;{const o={...dayO(D())};if(s!=="")o.steps=+s;else delete o.steps;S.days[D()]=o}if(w!=="")S.body[D()]=+w;else delete S.body[D()];if(wa!=="")S.waist[D()]=+wa;else delete S.waist[D()];save();toast("Saved");render()};
-document.querySelectorAll("[data-rest]").forEach(b=>b.onclick=()=>rest(+b.dataset.rest));
+function bodyCard(){const d=D(),o=dayO(d);
+  $("steps").value=o.steps??"";$("weight").value=S.body[d]??"";$("waist").value=S.waist[d]??"";
+  const hk=hkCfg();$("hkRow").innerHTML=hk.key?`<span class="note" style="margin:0">Steps come from Apple Health${hk.last?" · last update "+new Date(hk.last).toLocaleString(undefined,{weekday:"short",hour:"2-digit",minute:"2-digit"}):" · waiting for the first update"}${o.stepsSrc==="health"?" ✓":""}</span><button class="linkb" id="hkSet">Setup</button>`
+    :`<button class="sm" id="hkSet">Get steps from Apple Health</button>`;
+  $("hkSet").onclick=hkSheet;stepsPull()}
+$("saveBody").onclick=()=>{const s=$("steps").value,w=$("weight").value,wa=$("waist").value;{const o={...dayO(D())};if(s!==""){if(+s!==o.steps)o.stepsSrc="manual";o.steps=+s}else{delete o.steps;delete o.stepsSrc}S.days[D()]=o}if(w!=="")S.body[D()]=+w;else delete S.body[D()];if(wa!=="")S.waist[D()]=+wa;else delete S.waist[D()];save();toast("Saved");render()};
 /* rest timer */
 let restT=null,restEnd=0,actx=null;
 function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.35)}catch(e){}}
@@ -738,7 +775,7 @@ const SIDE=["Nausea","Low appetite","Reflux","Constipation","Tired","Headache"];
 function coach(){
   const d=D(),c=S.checks[d]||{},o=dayO(d);
   const scale=(k,lab,lo,hi)=>`<div class="ck"><span>${lab}</span><div class="seg">${[1,2,3,4,5].map(v=>`<button data-k="${k}" data-v="${v}" class="${c[k]===v?"on":""}">${v}</button>`).join("")}</div><small>${lo} → ${hi}</small></div>`;
-  $("cCheck").innerHTML=`<div class="askh"><h2>Daily check-in</h2><span class="tag ok" id="ckSaved" ${S.checks[d]?"":"hidden"}>saved</span></div>
+  $("cCheck").innerHTML=`<div class="askh"><h2>Check-in</h2><span class="tag ok" id="ckSaved" ${S.checks[d]?"":"hidden"}>✓ saved</span></div>
   ${scale("energy","Energy","drained","great")}${scale("hunger","Hunger","none","starving")}
   <div class="ck"><span>Pain</span><div class="seg">${["None","Mild","Moderate","Bad"].map(v=>`<button data-k="pain" data-v="${v}" class="${(c.pain||"")===v?"on":""}">${v}</button>`).join("")}</div></div>
   <input id="ckWhere" placeholder="Where? e.g. left calf, lower back" value="${esc(c.painWhere||"")}" ${c.pain&&c.pain!=="None"?"":"hidden"} style="margin-top:6px">
@@ -746,24 +783,27 @@ function coach(){
   ${scale("sleep","Sleep","bad","great")}${scale("mood","Mood","low","great")}
   <div class="ck"><span>Side effects</span><div class="seg">${SIDE.map(v=>`<button data-side="${v}" class="${(c.side||[]).includes(v)?"on":""}">${v}</button>`).join("")}</div></div>
   <textarea id="ckNote" rows="2" placeholder="Anything else? How the workout felt, cravings, stress…" style="margin-top:8px">${esc(c.note||"")}</textarea></details>
-  <p class="note">Each tap saves straight away.</p>`;
+  <p class="note">Saves as you tap or type; no button needed. Claude reads it for your Coach review: pain, tiredness and side effects change its advice.</p>`;
   const cur_={...c,side:[...(c.side||[])]};
   const ckSave=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),note:$("ckNote").value.trim(),ts:Date.now()};save();$("ckSaved").hidden=false};
   $("cCheck").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=k==="pain"?b.dataset.v:+b.dataset.v;cur_[k]=cur_[k]===v?undefined:v;$("cCheck").querySelectorAll(`[data-k="${k}"]`).forEach(x=>x.classList.toggle("on",(k==="pain"?x.dataset.v:+x.dataset.v)===cur_[k]));if(k==="pain")$("ckWhere").hidden=!cur_.pain||cur_.pain==="None";ckSave()});
   $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on");ckSave()});
   ["ckWhere","ckNote"].forEach(id=>{$(id).addEventListener("input",ckSave);$(id).addEventListener("change",ckSave)});
   mjCard();
-  const ch=S.chat,has=!!hasAI();
-  $("cCoach").innerHTML=`<div class="askh"><h2>Claude coach</h2>${ch&&ch.view.length?'<button class="sm" id="coNew">New chat</button>':""}</div>
-  ${has?"":`<p class="note" style="margin-top:0">Add your API key in More → Claude to use the coach.</p>`}
-  <div class="quick"><button data-q="day">How did today go?</button><button data-q="week">Weekly review</button><button data-q="eat">What should I eat now?</button><button data-q="lift">Next workout: what weights?</button></div>
+  const ch=S.chat,has=!!hasAI(),t=iso(new Date()),rv=S.review&&S.review.d===t?S.review:null,stale=rv&&rv.sig!==reviewSig();
+  if(has&&!rv&&!reviewBusy&&!reviewFailed)makeReview();
+  $("cCoach").innerHTML=`<div class="askh"><h2>Claude coach</h2>${rv&&!reviewBusy?`<button class="sm ${stale?"pri":""}" id="rvUpd">${stale?"Update":"Refresh"}</button>`:""}</div>
+  ${has?"":`<p class="note" style="margin-top:0">Connect Claude in More → Claude to get your status review.</p>`}
+  ${reviewBusy?'<div class="review"><span class="spin sm"></span> Reviewing your logs…</div>':rv?`<div class="review">${md(rv.text)}</div><p class="note">${stale?"You've logged more since this review. Tap Update.":"Based on your logs, check-ins and kitchen up to "+new Date(rv.at).toTimeString().slice(0,5)+"."}</p>`:has&&reviewFailed?'<p class="note">The review didn\'t load. <button class="linkb" id="rvRetry">Try again</button></p>':""}
+  ${ch&&ch.view.length?`<div class="askh" style="margin-top:12px"><h3 style="margin:0">Your chat</h3><button class="linkb" id="coNew">Clear</button></div>`:""}
   <div class="chat" id="coChat">${ch?ch.view.map(m=>`<div class="${m.role==="user"?"u":"a"}">${m.role==="user"?esc(m.text):md(m.text)}</div>`).join(""):""}${coachBusy?'<div class="a"><span class="spin sm"></span> Claude is thinking…</div>':""}</div>
-  <div class="fixrow"><textarea id="coQ" rows="2" placeholder="${ch&&ch.view.length?"Ask a follow-up":"Ask anything about your food, training or progress"}"></textarea><button class="pri" id="coGo">Ask</button></div>
-  <p class="note">Claude sees your profile, plan and the last 7 days of logs (14 for the weekly review). <button class="linkb" id="coSend">Or send your week to the Claude app</button></p>`;
-  const Q={day:["How did today go? Compare with my targets and plan. What should I do for the rest of today and tomorrow?",7],week:["Give me my weekly review: what went well, the 2–3 biggest gaps, and concrete changes for next week, including weight progressions for my lifts and anything in my check-ins worth noticing.",14],eat:["What should I eat for the rest of today to hit my targets? Give 2–3 options with amounts, using foods I usually have.",3],lift:["What weights and reps should I use in my next Workout A and B, based on my recent sets? Remember the chest press rule.",21]};
-  $("cCoach").querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>coachAsk(Q[b.dataset.q][0],{fresh:true,days:Q[b.dataset.q][1]}));
+  <div class="fixrow"><textarea id="coQ" rows="2" placeholder="Tell Claude anything: pain, tiredness, what you ate or bought, or ask a question"></textarea>${canVoice()?'<button id="coMic" aria-label="Speak">🎤</button>':""}<button class="pri" id="coGo">Send</button></div>
+  <p class="note"><button class="linkb" id="coSend">Send your week to the Claude app</button></p>`;
   $("coGo").onclick=()=>{const q=$("coQ").value.trim();if(!q)return;coachAsk(q,{})};
+  if($("coMic"))$("coMic").onclick=async()=>{if(!hasAI())return needKey();const q=await listen("Tell Claude");if(q)coachAsk(q,{})};
   if($("coNew"))$("coNew").onclick=()=>{S.chat=null;save();render()};
+  if($("rvUpd"))$("rvUpd").onclick=()=>makeReview();
+  if($("rvRetry"))$("rvRetry").onclick=()=>{reviewFailed=false;makeReview()};
   $("coSend").onclick=()=>sendWeek();
   const cc=$("coChat");if(cc.lastElementChild&&(coachBusy||ch))cc.lastElementChild.scrollIntoView({block:"nearest"});
 }
@@ -813,11 +853,24 @@ const COACH_SYS=`You are my personal nutrition and training coach inside my Fuel
 - Days with nothing logged may be unlogged rather than fasting; say so if it matters.
 - You are not a doctor. For persistent pain, injection side effects or anything medical, tell me to check with my doctor.
 - Plain text with simple "- " bullets and **bold**; no tables.`;
+/* status review: short, made once a day when Coach opens, and again on request after new logs */
+let reviewBusy=false,reviewFailed=false;
+function reviewSig(){const t=iso(new Date());return JSON.stringify([[t,addDays(t,-1),addDays(t,-2)].map(d=>[entries(d).length,Object.values(S.works).filter(w=>w.date===d&&w.done).length,(S.checks[d]||{}).ts||0,S.body[d]??null,dayO(d).steps??null]),(S.kitchen||{}).at||0])}
+const REVIEW_Q=`Give me my status review. Keep it under 110 words: 3–5 short bullets, no intro and no sign-off.
+Cover: how completely I've logged the last few days (say plainly if today or yesterday look unlogged), food against my targets (calories, protein), training done against the plan, anything in my check-ins (pain, tiredness, sleep, side effects) and what to change because of it, and my kitchen (what to use up, or what's missing for the coming days) if I've listed it.
+Bold the single most important thing to do next.`;
+async function makeReview(){
+  if(reviewBusy||!hasAI())return;reviewBusy=true;reviewFailed=false;if(tab==="coach")render();
+  try{const sig=reviewSig(),{text}=await claude({system:COACH_SYS,messages:[{role:"user",content:`${coachContext(4)}\n\nMY REQUEST: ${REVIEW_Q}`}],effort:"medium",max:4000});
+    S.review={d:iso(new Date()),sig,text,at:Date.now()};save()}
+  catch(e){reviewFailed=true;if(e&&e.message!=="nokey")toast(e.message,3500)}
+  finally{reviewBusy=false;if(tab==="coach")render()}}
 async function coachAsk(q,{fresh,days}){
   if(!hasAI())return needKey();
   if(coachBusy)return toast("Claude is still answering");
   if(fresh||!S.chat)S.chat={msgs:[],view:[]};
-  const content=S.chat.msgs.length?q:`${coachContext(days||7)}\n\nMY QUESTION: ${q}`;
+  const rv=S.review&&S.review.d===iso(new Date())?S.review.text:"";
+  const content=S.chat.msgs.length?q:`${coachContext(days||7)}${rv?`\n\nYOUR STATUS REVIEW FROM EARLIER TODAY:\n${rv}`:""}\n\nWHAT I SAY: ${q}`;
   S.chat.msgs.push({role:"user",content});S.chat.view.push({role:"user",text:q});coachBusy=true;
   if(tab!=="coach")go("coach");else render();
   try{const{j,text}=await claude({system:COACH_SYS,messages:S.chat.msgs,effort:"medium"});S.chat.msgs.push({role:"assistant",content:j.content});S.chat.view.push({role:"assistant",text})}
@@ -1147,9 +1200,10 @@ function kbSettings(){const el=$("kbCard");if(!el)return;
   if(ch)save()})();
 
 /* ---------- render ---------- */
-function render(){header();({today,food,train,coach,trends,more})[tab]()}
+function render(){header();({today,food,train:()=>{train();bodyCard()},coach,trends,more})[tab]()}
 {const q=new URLSearchParams(location.search).get("d");if(q&&/^\d{4}-\d{2}-\d{2}$/.test(q)){cur=parse(q);history.replaceState(null,"",location.pathname)}}
-render();pushSync(2000);setTimeout(()=>aiStatus(true),1200);
+render();pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)stepsPull()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pushSync(0,true);else pushSync(1500)});
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=new Date();if(iso(t)!==D()&&tab==="today"){cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()}}});

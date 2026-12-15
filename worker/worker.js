@@ -18,6 +18,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     const url = new URL(req.url);
+    if (req.method === "GET" && url.pathname === "/steps") return steps(url, env);
     if (req.method !== "POST") return json({ ok: true, service: "fuel-train-push" });
     if (["/ai-status", "/claude", "/transcribe"].includes(url.pathname)) return ai(req, env, url.pathname);
     let b;
@@ -49,6 +50,19 @@ export default {
         { title: "Fuel & Train reminders are on", body: "I'll check in at your reminder times if something's missing.", tag: "test", url: APP };
       const r = await sendPush(env, cur.sub, m);
       return json({ ok: r.ok, status: r.status, sent: m });
+    }
+    // Apple Health steps: the app gets a private link for its iPhone Shortcut, then reads what arrived.
+    if (url.pathname === "/steps-key") {
+      if (!cur.stepsKey) {
+        cur.stepsKey = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+        await env.KV.put("stepkey:" + cur.stepsKey, id);
+        await env.KV.put(key, JSON.stringify(cur));
+      }
+      return json({ ok: true, key: cur.stepsKey });
+    }
+    if (url.pathname === "/steps-get") {
+      const s = (await env.KV.get("steps:" + id, "json")) || {};
+      return json({ ok: true, steps: s.days || {}, at: s.at || null });
     }
     if (url.pathname === "/unsubscribe") {
       // The owner's record also unlocks Claude and voice, so keep it and just drop the push address.
@@ -87,6 +101,27 @@ async function ai(req, env, path) {
   } catch (e) { return json({ error: "voice failed", detail: String(e && e.message || e).slice(0, 200) }, 502); }
 }
 
+// GET /steps?k=<private key>&n=<step count>[&d=YYYY-MM-DD], called by an iPhone Shortcut.
+// Kept in its own KV entry so it never races with the app's /status updates.
+async function steps(url, env) {
+  const text = (s, status = 200) => new Response(s, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+  const k = url.searchParams.get("k") || "";
+  if (!/^[0-9a-f]{32}$/.test(k)) return text("Bad link", 400);
+  const id = await env.KV.get("stepkey:" + k);
+  const cur = id && await env.KV.get("dev:" + id, "json");
+  if (!cur || cur.stepsKey !== k) return text("Unknown link: make a new one in the app", 403);
+  const raw = String(url.searchParams.get("n") || "").replace(/[\s,\u00a0\u202f']/g, "");
+  const n = Math.round(parseFloat(raw));
+  if (!(n >= 0 && n < 200000)) return text("No step count in the link (add the Statistics variable after n=)", 400);
+  const today = local(new Date(), cur.tz).date, d = url.searchParams.get("d");
+  const date = d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today && d >= addD(today, -3) ? d : today;
+  const s = (await env.KV.get("steps:" + id, "json")) || { days: {} };
+  s.days[date] = n; s.at = Date.now();
+  for (const x of Object.keys(s.days).sort().slice(0, -21)) delete s.days[x];
+  await env.KV.put("steps:" + id, JSON.stringify(s));
+  return text(`Saved ${n} steps for ${date}`);
+}
+
 export async function run(env, now) {
   const list = await env.KV.list({ prefix: "dev:" });
   for (const k of list.keys) {
@@ -120,9 +155,9 @@ const weekday = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-GB", { we
 const missedWorkouts = s => (s.planned || []).filter(k => k !== "walk" && !(s.done || []).includes(k));
 const fmt = n => Math.round(n).toLocaleString("en-US");
 const addD = (s, n) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-// Injection due today (or up to 2 days overdue) and not logged yet.
+// Injection due today and not logged yet (only on the day itself).
 const mjPending = (d, L) => { const due = d.status && d.status.mjDue, s = d.status && d.status.days && d.status.days[L.date];
-  return !!due && L.date >= due && L.date <= addD(due, 2) && !(s && s.mj) ? due : null; };
+  return !!due && L.date === due && !(s && s.mj) ? due : null; };
 export function mjMsg(d, L) {
   const due = mjPending(d, L); if (!due) return null;
   return { title: due === L.date ? "Mounjaro day" : "Mounjaro injection overdue", body: due === L.date ? "Your weekly injection is due today. Log it in the app once it's done." : "Your injection was due " + weekday(due) + ". If you've taken it, log it so your week lines up.", tag: "mj", url: APP };

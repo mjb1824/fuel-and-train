@@ -149,12 +149,19 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 .listen{display:flex;align-items:flex-end}.listen>div{text-align:center;width:100%}.micbig{width:110px;height:110px;border-radius:50%;font-size:46px;margin:14px auto 6px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:2px solid var(--line)}
 .micbig.on{background:var(--green);border-color:var(--green);animation:mpulse 1.4s ease-in-out infinite}@keyframes mpulse{0%,100%{box-shadow:0 0 0 0 rgba(29,107,68,.45)}50%{box-shadow:0 0 0 16px rgba(29,107,68,0)}}
 .litime{font-weight:600;margin:6px 0}.lisaid{min-height:1.4em;color:var(--mut, #666);margin:4px 0 10px}.said{font-style:italic;margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--green);background:var(--bg);border-radius:6px}
+.acth{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:4px 0;min-height:44px;text-align:left;font:inherit}.acth .an{font-weight:700;flex:1}.acth .note{margin:0}.chev{font-size:20px;color:var(--mute);width:16px;text-align:center}
+.act.open{border-color:var(--green)}.actb{padding-top:6px;border-top:1px solid var(--line);margin-top:6px}.arow{display:flex;align-items:center;justify-content:space-between;gap:10px}.arow .mn{width:auto;min-width:110px}
+.ex{border-top:1px solid var(--line);padding:10px 0 4px;margin-top:8px}.exh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.exh .note{margin:0;white-space:nowrap}
+.setrow{display:flex;align-items:center;gap:8px;margin-top:6px}.setrow .sn{width:44px;font-size:13px;color:var(--mute)}.setrow select{flex:1;min-width:0}
+.hkrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.kit{display:flex;flex-wrap:wrap;gap:6px}.kchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:16px;padding:3px 4px 3px 10px;font-size:14px}.kchip small{color:var(--mute)}.kchip button{border:0;background:none;min-height:0;width:24px;height:24px;padding:0;color:var(--mute)}
+.review{line-height:1.45}.review ul{margin:4px 0;padding-left:18px}.review li{margin:4px 0}
 </style>
 </head>
 <body>
 <header><div class="hrow">
   <button class="hb" id="prev" aria-label="Previous day">‹</button>
-  <div class="hmid"><h1 id="dTitle">Today</h1><div class="hdate" id="dDate"></div><span class="hkind" id="dKind"></span><small id="dSub"></small></div>
+  <div class="hmid"><h1 id="dTitle">Today</h1><div class="hdate" id="dDate"></div><span class="hkind" id="dKind"></span></div>
   <button class="hb" id="next" aria-label="Next day">›</button>
 </div></header>
 
@@ -162,18 +169,18 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 <section data-tab="today" class="on">
   <div id="tBanner"></div>
   <div class="card" id="tSummary"></div>
-  <div class="card"><h2>Workout</h2><div id="tWork"></div></div>
-  <div class="card" id="tShop" hidden></div>
+  <div class="card"><h2>Planned workout</h2><div id="tWork"></div></div>
 </section>
 
 <section data-tab="food">
   <div class="card" id="fRing"></div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Diary</h2><button class="pri" id="addBtn">+ Log</button></div><div id="diary"></div></div>
+  <div class="card" id="kitchen"></div>
 </section>
 
 <section data-tab="train">
-  <div class="card"><div class="askh"><h2>Today's training</h2><div class="mrow" style="margin:0"><button class="sm" data-rest="60">60s</button><button class="sm" data-rest="90">90s</button><button class="sm" data-rest="150">2:30</button></div></div><div id="acts"></div><div style="display:flex;gap:8px;margin-top:6px"><select id="extraK" aria-label="Extra activity"></select><button id="extraGo">Add</button></div></div>
-  <div class="card"><h2>Steps and body</h2><div class="grid2"><label class="lbl">Steps<input id="steps" type="number" inputmode="numeric" placeholder="9500"></label><label class="lbl">Weight (kg)<input id="weight" type="number" step="0.1" inputmode="decimal" placeholder="88.4"></label><label class="lbl">Waist (cm, at the navel)<input id="waist" type="number" step="0.5" inputmode="decimal" placeholder="98"></label></div><p class="note">Weigh in the morning after the toilet. The trend line smooths day-to-day water changes.</p><button class="pri" id="saveBody" style="margin-top:10px;width:100%">Save</button></div>
+  <div class="card"><h2>Today's training</h2><p class="note" id="trHint" style="margin-top:0">Tap a workout to open it and log your sets.</p><div id="acts"></div></div>
+  <div class="card"><h2>Steps and body</h2><div class="grid2"><label class="lbl">Steps<input id="steps" type="number" inputmode="numeric" placeholder="9500"></label><label class="lbl">Weight (kg)<input id="weight" type="number" step="0.1" inputmode="decimal" placeholder="88.4"></label><label class="lbl">Waist (cm, at the navel)<input id="waist" type="number" step="0.5" inputmode="decimal" placeholder="98"></label></div><div class="hkrow" id="hkRow"></div><p class="note">Weigh in the morning after the toilet. The trend line smooths day-to-day water changes.</p><button class="pri" id="saveBody" style="margin-top:10px;width:100%">Save</button></div>
 </section>
 
 <section data-tab="coach">
@@ -200,7 +207,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 15 · speak to Claude when logging; Claude key kept in Cloudflare. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 16 · simpler Train, My kitchen, Coach status review, Apple Health steps. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -215,7 +222,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="data.js?v=16"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

@@ -138,12 +138,17 @@ function dayKind(d,P){if(P.acts.some(a=>a[0]==="padel"&&!/optional/i.test(a[2]||
 const actShort=([k,m,l])=>(l||PROG[k].n).split(/ \(| ·/)[0];
 function header(){
   const d=D(),P=planOf(d),[kind,label]=dayKind(d,P),today=d===iso(new Date());
-  document.querySelector("header").className="k-"+kind;
+  document.querySelector("header").className="k-"+kind+(scrollY>40?" sc":"");
   const tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.content={padel:"#b5520f",rec:"#1f5fa8",train:"#1d6b44"}[kind];
   $("dTitle").textContent=cur.toLocaleDateString(undefined,{weekday:"long"});
   $("dDate").textContent=(today?"Today · ":"")+cur.toLocaleDateString("en-GB",{day:"numeric",month:"long"});
   $("dKind").textContent=label;
+  // One quote per day, in a fixed order from 15 Dec 2026, so none repeats until the whole list has been shown.
+  const q=QUOTES[(((Date.UTC(cur.getFullYear(),cur.getMonth(),cur.getDate())-Date.UTC(2026,11,15))/864e5)%QUOTES.length+QUOTES.length)%QUOTES.length];
+  $("dQuote").innerHTML=esc(q[0])+(q[1]?`<cite>${esc(q[1])}</cite>`:"");
 }
+// Fold the quote away once the page is scrolled, so the sticky header stays slim.
+addEventListener("scroll",()=>{const h=document.querySelector("header");if(scrollY>40)h.classList.add("sc");else if(scrollY<4)h.classList.remove("sc")},{passive:true});
 $("prev").onclick=()=>{cur.setDate(cur.getDate()-1);cur=new Date(cur);render()};
 $("next").onclick=()=>{cur.setDate(cur.getDate()+1);cur=new Date(cur);render()};
 $("dTitle").onclick=()=>{const t=new Date();cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()};

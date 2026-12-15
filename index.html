@@ -77,7 +77,7 @@ input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:
 .heat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.heat div{aspect-ratio:1.5;border-radius:5px;background:var(--panel);font-size:11px;padding:2px 4px;color:var(--mute)}
 .tbl{overflow-x:auto}.tbl table{border-collapse:collapse;width:100%;font-size:13px}.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.tbl th{color:var(--mute);font-weight:600}
 .fig{height:180px;position:relative}.fig svg{position:absolute;inset:0;width:100%;height:100%}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
+nav{position:fixed;left:0;right:0;bottom:calc(0px - var(--vgap,0px));z-index:6;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding:6px max(8px,env(safe-area-inset-left)) calc(6px + max(env(safe-area-inset-bottom),var(--vpad,0px)))}
 nav button{border:0;background:none;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--mute);padding:0}
 nav button svg{width:24px;height:24px}
 nav button.on{color:var(--green)}
@@ -115,7 +115,7 @@ button.li.ent{width:100%;text-align:left;border:0;border-bottom:1px solid var(--
 .linkb{border:0;background:none;padding:0;min-height:0;color:var(--green);font-size:13px;font-weight:600;text-decoration:underline}
 .spin{width:34px;height:34px;border:4px solid var(--line);border-top-color:var(--green);border-radius:50%;animation:sp 1s linear infinite;margin:6px auto}.spin.sm{width:16px;height:16px;border-width:3px;display:inline-block;vertical-align:-3px;margin:0 6px 0 0}@keyframes sp{to{transform:rotate(360deg)}}
 .busy>div{text-align:center;margin:auto;border-radius:18px;max-width:300px;padding:20px}
-.rest{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}.rest b{font-variant-numeric:tabular-nums;font-size:18px}.rest button{min-height:34px;background:transparent;color:inherit;border-color:rgba(127,127,127,.5);font-size:13px;padding:0 10px}
+.rest{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px));z-index:15;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}.rest b{font-variant-numeric:tabular-nums;font-size:18px}.rest button{min-height:34px;background:transparent;color:inherit;border-color:rgba(127,127,127,.5);font-size:13px;padding:0 10px}
 .exn{white-space:normal!important;padding-top:10px!important;border-bottom:0!important}.sug{font-size:12px;color:var(--mute)}.sug.up,.upc{color:var(--green);font-weight:700}.sn{font-size:11px;color:var(--mute);line-height:2.6}
 .str{padding:7px 0;border-bottom:1px solid var(--line)}.str small{display:block;font-size:13px;color:var(--mute)}
 .cols b.gap{display:block;height:0;border-top:2px dotted var(--mute);opacity:.5}
@@ -123,7 +123,7 @@ button.li.ent{width:100%;text-align:left;border:0;border-bottom:1px solid var(--
 .rh{font-size:12px;font-weight:700;color:var(--mute);padding:8px 10px 4px;text-transform:uppercase;letter-spacing:.04em}.favrow{display:flex;align-items:center}.favrow button[data-fv]{flex:1}.favrow .x{border:0}
 button.danger{color:var(--red);border-color:var(--red)}
 .steps{margin:6px 0 0;padding-left:20px;font-size:14px}.steps li{margin:3px 0}
-.kbchip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));z-index:60;background:var(--green);color:#fff;border:0;border-radius:22px;padding:0 18px;min-height:44px;box-shadow:0 6px 20px rgba(0,0,0,.3);white-space:nowrap}
+.kbchip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px));z-index:60;background:var(--green);color:#fff;border:0;border-radius:22px;padding:0 18px;min-height:44px;box-shadow:0 6px 20px rgba(0,0,0,.3);white-space:nowrap}
 .vk{position:fixed;left:0;right:0;bottom:0;z-index:80;background:#d1d4da;padding:6px 3px calc(6px + env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none;touch-action:manipulation;box-shadow:0 -4px 16px rgba(0,0,0,.2)}
 .vkt{display:flex;gap:6px;align-items:center;padding:0 3px 6px}.vkt button{flex:none;min-height:40px}
 .vkp{flex:1;background:#fff;color:#000;border-radius:8px;min-height:40px;max-height:72px;overflow:auto;padding:8px 10px;font-size:16px;line-height:1.35;white-space:pre-wrap;word-break:break-word;unicode-bidi:plaintext;text-align:start}
@@ -135,7 +135,7 @@ button.danger{color:var(--red);border-color:var(--red)}
 .vkopen .toast{bottom:calc(var(--vkh,300px) + 10px);z-index:90}
 .vkfocus{outline:3px solid var(--green);outline-offset:1px}
 @media(prefers-color-scheme:dark){.vk{background:#2b2b2e}.vkr button{background:#6b6b70;color:#fff}.vkr button.fn{background:#47474b}.vkr button.fn.on{background:#9a9aa0}.vkp{background:#1c1c1e;color:#fff}}
-#fab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom));z-index:7;width:58px;height:58px;border-radius:50%;border:0;background:var(--green);color:#fff;font-size:32px;font-weight:400;line-height:1;padding:0;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+#fab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px));z-index:7;width:58px;height:58px;border-radius:50%;border:0;background:var(--green);color:#fff;font-size:32px;font-weight:400;line-height:1;padding:0;box-shadow:0 6px 18px rgba(0,0,0,.3)}
 .vkopen #fab{display:none}
 main{padding-bottom:90px}
 .lgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.lgrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:76px;padding:6px;font-size:13px;line-height:1.2;text-align:center}.lgrid b{font-size:20px;line-height:18px}
@@ -146,7 +146,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 .wrow{display:flex;align-items:center;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}.wrow .note{margin:0 0 0 auto;white-space:nowrap;padding-left:8px}
 .donerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .li small.cov{color:var(--carb);font-weight:600}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 .talk{width:100%;min-height:64px;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}.talk span{font-size:24px}
 .listen{display:flex;align-items:flex-end}.listen>div{text-align:center;width:100%}.micbig{width:110px;height:110px;border-radius:50%;font-size:46px;margin:14px auto 6px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:2px solid var(--line)}
@@ -210,7 +210,7 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 16 · simpler Train, My kitchen, Coach status review, Apple Health steps. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 18 · the tab bar sits at the bottom of the screen again on iPhone. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -225,8 +225,8 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=17"></script>
-<script src="quotes.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="data.js?v=18"></script>
+<script src="quotes.js?v=18"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

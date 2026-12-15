@@ -1217,4 +1217,22 @@ if("serviceWorker" in navigator){
   let reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(reloaded)return;reloaded=true;location.reload()});
 }
 $("upd").onclick=async()=>{toast("Updating…");try{const rs=await navigator.serviceWorker?.getRegistrations?.()||[];await Promise.all(rs.map(r=>r.unregister()));const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}location.replace(location.pathname+"?u="+Date.now())};
+/* iOS 26 home-screen bug (WebKit 301994): the page can lay out shorter than the screen, so fixed bars float above the bottom.
+   Measure the gap between the tab bar and the real bottom of the view and pull the bars down by it. Does nothing when there is no gap. */
+(()=>{const nav=$("nav"),R=document.documentElement,sa=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const ins=s=>{const d=document.createElement("div");d.style.cssText="position:fixed;visibility:hidden;pointer-events:none;height:env(safe-area-inset-"+s+")";document.body.appendChild(d);const h=d.offsetHeight;d.remove();return h};
+let gap=0;
+const fit=()=>{const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+  const r=nav.getBoundingClientRect();if(!r.height)return;
+  const vh=Math.max(window.innerHeight,document.documentElement.clientHeight,window.visualViewport?window.visualViewport.height:0);
+  const g=Math.round(vh-(r.bottom+gap));const n=sa&&g>2&&g<240?g:0;
+  if(n!==gap){gap=n;R.style.setProperty("--vgap",n+"px");R.style.setProperty("--vpad",n&&!ins("bottom")?"20px":"0px")}
+  const di=$("dispInfo");if(di)di.textContent="Screen "+screen.width+"×"+screen.height+" · view "+window.innerWidth+"×"+window.innerHeight+" · page "+document.documentElement.clientHeight+" · bar ends "+Math.round(nav.getBoundingClientRect().bottom)+" · insets "+ins("top")+"/"+ins("bottom")+(sa?" · home-screen app":" · browser")+(gap?" · bar moved down "+gap:"")};
+const later=()=>{fit();setTimeout(fit,250);setTimeout(fit,1000)};
+addEventListener("resize",later);addEventListener("orientationchange",later);addEventListener("pageshow",later);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)later()});
+document.addEventListener("focusout",()=>setTimeout(fit,400));
+if(window.visualViewport)visualViewport.addEventListener("resize",later);
+nav.addEventListener("click",()=>setTimeout(fit,50));
+later()})();
 })();

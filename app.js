@@ -8,6 +8,11 @@ const r0=n=>Math.round(n||0),r1=n=>Math.round((n||0)*10)/10;
 const MEALS=["Breakfast","Lunch","Dinner","Snacks"];
 const COL={A:"var(--red)",B:"#f07a3a",C:"var(--pro)",walk:"var(--fib)",incline:"var(--carb)",yoga:"var(--fat)",padel:"var(--teal)"};
 const KEY="fueltrain-v1",KKEY="fueltrain-claude-key",MODEL="claude-opus-5-5";
+/* $ per million tokens: input, output, cache read (cache writes are 1.25× input) */
+const PRICE={"claude-opus-5-5":[4,20,.2],"claude-sonnet-5-5":[2,10,.1],"claude-haiku-5-5":[.1,.5,.01]};
+/* Model for food logging, label reading and My kitchen. The coach keeps MODEL. */
+const FOOD_MODELS=[["claude-haiku-5-5","Haiku 5.5","cheapest, ~0.2¢"],["claude-sonnet-5-5","Sonnet 5.5","~3¢"],["claude-opus-5-5","Opus 5.5","most careful, ~6¢"]];
+const foodModel=()=>FOOD_MODELS.some(m=>m[0]===S.foodModel)?S.foodModel:FOOD_MODELS[0][0];
 const MK=["kcal","p","c","f","fib"];
 const P_MIN=170,P_MAX=190; // protein target, g/day: reach 170, up to 190 is fine
 
@@ -186,11 +191,13 @@ function ringHTML(d,compact){
 }
 
 /* ---------- Claude ---------- */
-function track(u){if(!u)return;const m=iso(new Date()).slice(0,7),a=S.ai[m]||{usd:0,n:0};
-  a.usd+=((u.input_tokens||0)*4+(u.output_tokens||0)*20+(u.cache_creation_input_tokens||0)*5+(u.cache_read_input_tokens||0)*0.2)/1e6;a.n++;S.ai[m]=a;save()}
-async function claude({system,messages,schema,effort,max,signal}){
+function track(u,model,kind){if(!u)return;const m=iso(new Date()).slice(0,7),a=S.ai[m]||{usd:0,n:0},[pi,po,pr]=PRICE[model]||PRICE[MODEL];
+  const usd=((u.input_tokens||0)*pi+(u.output_tokens||0)*po+(u.cache_creation_input_tokens||0)*pi*1.25+(u.cache_read_input_tokens||0)*pr)/1e6;
+  a.usd+=usd;a.n++;if(kind){const k=a[kind]||{usd:0,n:0};k.usd+=usd;k.n++;a[kind]=k}S.ai[m]=a;save()}
+async function claude({system,messages,schema,effort,max,signal,model,cache,kind}){
   const key=getKey(),rem=!key&&aiRem().claude&&pushCfg();if(!key&&!(rem&&rem.id))throw new Error("nokey");
-  const body={model:MODEL,max_tokens:max||16000,system,messages,output_config:{effort:effort||"medium"}};
+  const body={model:model||MODEL,max_tokens:max||16000,system,messages,output_config:{effort:effort||"medium"}};
+  if(cache)body.cache_control={type:"ephemeral"};
   if(schema)body.output_config.format={type:"json_schema",schema};
   let r;
   try{r=key?await fetch("https://api.anthropic.com/v1/messages",{method:"POST",signal,headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2026-10-21","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify(body)})
@@ -200,7 +207,7 @@ async function claude({system,messages,schema,effort,max,signal}){
   if(!r.ok){const m=(j&&j.error&&j.error.message)||"";
     if(!key&&(r.status===403||(j&&j.error==="nokey"))){aiStatus(true);throw new Error(r.status===403?"This phone isn't linked to your Claude key any more. See More → Claude.":"Your Claude key isn't on your Cloudflare server yet. See More → Claude.")}
     throw new Error(r.status===401?(key?"Claude rejected the API key. Check it in More → Claude.":"Claude rejected the key saved in Cloudflare. Replace it there (More → Claude has the steps)."):/credit|balance|billing/i.test(m)?"Your Anthropic account is out of credit. Add credit at console.anthropic.com.":r.status===429?"Too many requests right now. Wait a minute and try again.":r.status>=500?"Claude is busy right now. Try again in a minute.":"Claude could not do that: "+m)}
-  track(j.usage);
+  track(j.usage,body.model,kind);
   if(j.stop_reason==="refusal")throw new Error("Claude declined this request. Try describing it differently.");
   if(j.stop_reason==="max_tokens")throw new Error("Claude's answer was cut off. Try a shorter request.");
   const text=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
@@ -216,8 +223,8 @@ function busy(msg){const ac=new AbortController();const h=overlay(`<div class="s
 function aiError(e){if(!e)return;if(e.message==="nokey")return needKey();if(e.name==="AbortError")return;toast(e.message,4000)}
 
 /* photo capture: shrink on the phone before sending */
-function pickPhoto(){return new Promise((ok,no)=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.style.display="none";document.body.appendChild(i);
-  i.onchange=()=>{const f=i.files[0];i.remove();if(!f)return no(new Error("none"));shrink(f,1568).then(ok,no)};i.click()})}
+function pickPhoto(side){return new Promise((ok,no)=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.style.display="none";document.body.appendChild(i);
+  i.onchange=()=>{const f=i.files[0];i.remove();if(!f)return no(new Error("none"));shrink(f,side||1568).then(ok,no)};i.click()})}
 async function shrink(file,maxSide){
   const url=URL.createObjectURL(file);
   try{const img=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error("That photo could not be opened."));im.src=url});
@@ -372,7 +379,7 @@ async function tellClaude(text,img,said){
 }
 async function runParse(msgs,img,said){
   const b=busy(img?"Claude is looking at your photo…":"Claude is reading that…");
-  try{const res=await claude({system:PARSE_SYS(),messages:msgs,schema:PARSE_SCHEMA,effort:"medium",signal:b.signal});b.done();reviewSheet(res.data,msgs,res.j,img,said)}
+  try{const res=await claude({system:PARSE_SYS(),messages:msgs,schema:PARSE_SCHEMA,effort:"medium",max:8000,model:foodModel(),cache:true,kind:"food",signal:b.signal});b.done();reviewSheet(res.data,msgs,res.j,img,said)}
   catch(e){b.done();aiError(e)}
 }
 function reviewSheet(data,msgs,j,img,said){
@@ -418,7 +425,7 @@ async function labelFlow(onFood){
   if(!hasAI())return needKey();
   let img;try{img=await pickPhoto()}catch(e){if(e.message!=="none")toast(e.message);return}
   const b=busy("Claude is reading the label…");
-  try{const res=await claude({system:"You read nutrition facts labels (often Hebrew: אנרגיה = energy, חלבונים = protein, פחמימות = carbohydrates, שומנים = fat, סיבים תזונתיים = fiber, ל-100 גרם = per 100 g). Copy the per-100 g (or 100 ml) values exactly as printed. If only per-serving values are printed, convert to per 100 g and say so in note. If energy is only in kJ, divide by 4.184.",messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:img.data}},{type:"text",text:"Read this label."}]}],schema:LABEL_SCHEMA,effort:"low",signal:b.signal});
+  try{const res=await claude({system:"You read nutrition facts labels (often Hebrew: אנרגיה = energy, חלבונים = protein, פחמימות = carbohydrates, שומנים = fat, סיבים תזונתיים = fiber, ל-100 גרם = per 100 g). Copy the per-100 g (or 100 ml) values exactly as printed. If only per-serving values are printed, convert to per 100 g and say so in note. If energy is only in kJ, divide by 4.184.",messages:[{role:"user",content:[{type:"image",source:{type:"base64",media_type:"image/jpeg",data:img.data}},{type:"text",text:"Read this label."}]}],schema:LABEL_SCHEMA,effort:"low",max:4000,model:foodModel(),kind:"food",signal:b.signal});
     b.done();const x=res.data,code=(x.barcode||"").replace(/\D/g,"");
     productSheet(validCode(code)?code:null,{product_name:x.name,serving_quantity:x.servingG||"",nutriments:{"energy-kcal_100g":x.kcal,proteins_100g:x.p,carbohydrates_100g:x.c,fat_100g:x.f,fiber_100g:x.fib}},"label",onFood||((f,g)=>addSheet(guessMeal(),f,g)),x.note);
   }catch(e){b.done();aiError(e)}
@@ -435,7 +442,7 @@ function logSheet(){
   h.q("#lgGo").onclick=()=>{const t=ta.value.trim();if(!t)return toast("Type what you ate or did");close();tellClaude(t)};
   if(h.q("#lgMic"))h.q("#lgMic").onclick=async()=>{if(!hasAI())return needKey();const typed=ta.value.trim(),t=await listen();if(!t)return;close();tellClaude((typed?typed+" ":"")+t,null,t)};
   h.querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{const l=b.dataset.l,t=ta.value.trim();
-    if(l==="photo"){if(!hasAI())return needKey();try{const img=await pickPhoto();close();tellClaude(t,img)}catch(e){if(e.message!=="none")toast(e.message)}return}
+    if(l==="photo"){if(!hasAI())return needKey();try{const img=await pickPhoto(1024);close();tellClaude(t,img)}catch(e){if(e.message!=="none")toast(e.message)}return}
     close();
     if(l==="label")return labelFlow();
     if(l==="scan")return scanFlow(f=>addSheet(guessMeal(),f));
@@ -612,7 +619,7 @@ async function kitchenUpdate(text,img,said){
 - Finished, used up, threw away: remove it. Used some: lower the amount.
 - Keep items I didn't mention unchanged. Merge duplicates. Skip non-food (bags, cleaning products).
 - place: Fridge, Freezer, Fruit & veg (fresh produce kept out or in the drawer), Cupboard (dry and long-life).
-- What I say may be a voice transcription: casual, mixed Hebrew and English, with self-corrections. Never ask questions.`,messages:[{role:"user",content}],schema:KITCHEN_SCHEMA,effort:"low",signal:b.signal});b.done();kitchenReview(res.data,said)}
+- What I say may be a voice transcription: casual, mixed Hebrew and English, with self-corrections. Never ask questions.`,messages:[{role:"user",content}],schema:KITCHEN_SCHEMA,effort:"low",model:foodModel(),signal:b.signal});b.done();kitchenReview(res.data,said)}
   catch(e){b.done();aiError(e)}}
 function kitchenReview(data,said){
   const old=new Map(kitchenList().map(v=>[v.name.toLowerCase(),v])),nw=data.items||[],gone=kitchenList().filter(v=>!nw.some(x=>x.name.toLowerCase()===v.name.toLowerCase()));
@@ -1061,20 +1068,22 @@ $("phAdd").onclick=async()=>{try{const img=await pickPhoto();await idbDo("readwr
 /* ---------- more ---------- */
 function more(){
   const k=getKey(),m=S.ai[iso(new Date()).slice(0,7)],R=aiRem(),pc=pushCfg();aiStatus();
-  const use=`This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}. Model: Claude Opus 5.5.`;
+  const fl=m&&m.food,use=`This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}.${fl&&fl.n?` Food logs: $${fl.usd.toFixed(2)} for ${fl.n}, about ${(fl.usd/fl.n*100).toFixed(1)}¢ each.`:""} Coach: Claude Opus 5.5.`,
+    fm=`<label class="note" for="foodModel" style="display:block;margin-top:10px">Model for food logging, labels and My kitchen (cost per photo)</label><div class="fixrow" style="margin-top:4px"><select id="foodModel">${FOOD_MODELS.map(([id,n,d])=>`<option value="${id}"${id===foodModel()?" selected":""}>${n} · ${d}</option>`).join("")}</select></div>`;
   const cfSteps=`<ol class="steps"><li>On console.anthropic.com: add credit, set a monthly limit, then API keys → Create key → Copy.</li><li>Go to <b>dash.cloudflare.com</b> → Workers &amp; Pages → <b>fuel-train-push</b> → Settings → Variables and Secrets → Add.</li><li>Type: <b>Secret</b>. Name: <b>ANTHROPIC_API_KEY</b>. Paste the key as the value, then Deploy.</li><li>Come back here and tap Check again.</li></ol>`;
-  if(!k&&R.claude){$("aiCard").innerHTML=`<h2>Claude</h2><p style="margin:0">Connected through your Cloudflare server ✓</p><p class="note">Nothing to enter on this phone. Voice: ${R.voice?"on":"not available"}. ${use}</p><div class="mrow"><button class="sm" id="aiTest">Test</button></div>`;
+  if(!k&&R.claude){$("aiCard").innerHTML=`<h2>Claude</h2><p style="margin:0">Connected through your Cloudflare server ✓</p><p class="note">Nothing to enter on this phone. Voice: ${R.voice?"on":"not available"}. ${use}</p>${fm}<div class="mrow"><button class="sm" id="aiTest">Test</button></div>`;
     $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}};}
   else if(!k&&R.owner){$("aiCard").innerHTML=`<h2>Claude</h2><p class="note" style="margin-top:0">This phone is linked to your Cloudflare server. Put your Anthropic API key there once and you never have to enter it in the app:</p>${cfSteps}<button class="pri" id="aiRe" style="width:100%;margin-top:8px">Check again</button>
     <details style="margin-top:10px"><summary class="note">Or keep the key on this phone only</summary><div class="fixrow"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button id="aiPaste">Paste</button></div><button id="aiSave" style="width:100%;margin-top:8px">Save key on this phone</button></details>`;
     $("aiRe").onclick=async()=>{const b=busy("Checking…");await aiStatus(true);b.done();if(!aiRem().claude)toast("No key there yet. It can take a minute after you deploy.",3500)};}
-  else $("aiCard").innerHTML=k?`<h2>Claude</h2><p style="margin:0">Connected · key ending <b>…${esc(k.slice(-4))}</b></p><p class="note">This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}. Model: Claude Opus 5.5.</p><div class="mrow"><button class="sm" id="aiTest">Test</button><button class="sm danger" id="aiDel">Remove key</button></div>`
-    :`<h2>Claude</h2><p class="note" style="margin-top:0">Turns on meal photos, label reading, Tell Claude and the coach. Uses your own Anthropic API key, paid per use (about 2–4 cents a photo).</p>
+  else $("aiCard").innerHTML=k?`<h2>Claude</h2><p style="margin:0">Connected · key ending <b>…${esc(k.slice(-4))}</b></p><p class="note">${use}</p>${fm}<div class="mrow"><button class="sm" id="aiTest">Test</button><button class="sm danger" id="aiDel">Remove key</button></div>`
+    :`<h2>Claude</h2><p class="note" style="margin-top:0">Turns on meal photos, label reading, Tell Claude and the coach. Uses your own Anthropic API key, paid per use (well under a cent per meal photo with the default model; a few cents per coach answer).</p>
     <ol class="steps"><li>Go to <b>console.anthropic.com</b> and sign in (separate from your Claude app subscription).</li><li>Billing: add credit (for example $10) and set a monthly spending limit.</li><li>API keys → Create key, copy it.</li><li>Paste it here. It stays on this phone only; it is never in backups or on GitHub.</li></ol>
     <div class="fixrow"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button id="aiPaste">Paste</button></div><button class="pri" id="aiSave" style="width:100%;margin-top:8px">Save key</button>
     ${pc&&pc.id?"":'<p class="note">Tip: turn on Reminders below first. Your phone can then use a key stored in Cloudflare, so you never enter it here.</p>'}`;
   if(k){$("aiDel").onclick=()=>{if(!confirm("Remove the API key from this phone?"))return;try{localStorage.removeItem(KKEY)}catch(e){}render()};
     $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}}}
+  if($("foodModel"))$("foodModel").onchange=e=>{S.foodModel=e.target.value;save();toast("Food logging now uses "+FOOD_MODELS.find(x=>x[0]===e.target.value)[1])};
   if($("aiPaste"))$("aiPaste").onclick=async()=>{try{const t=((await navigator.clipboard.readText())||"").trim();if(!t)return toast("The clipboard is empty. Copy the key first.");$("aiKey").value=t;$("aiSave").click()}catch(e){toast("Couldn't read the clipboard. Allow pasting when iPhone asks.",3500)}};
   if($("aiSave"))$("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
   kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";

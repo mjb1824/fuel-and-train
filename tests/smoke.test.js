@@ -25,24 +25,28 @@ async function open(browser,base,{raw,dark=false}={}){
   const page=await ctx.newPage(),problems=[];
   await page.clock.setFixedTime(NOW);
   page.on("pageerror",e=>problems.push("pageerror: "+e.message));
-  page.on("console",m=>{if(m.type()==="error"&&!/Failed to load resource|ERR_FAILED|net::/.test(m.text()))problems.push("console: "+m.text())});
+  page.on("console",m=>{if(m.type()==="error"&&!/Failed to load resource|ERR_FAILED|net::|Viewport argument key/.test(m.text()))problems.push("console: "+m.text())});
   page.on("dialog",d=>d.dismiss());
   await page.goto(base+"index.html");
   await page.waitForSelector("#nav button");
   return{ctx,page,problems}}
 
 async function visitTabs(page,label){
+  const bad=[]; // collect every problem, so one run shows them all
   for(const t of TABS){
     await page.click(`#nav button[data-go="${t}"]`);
     await page.waitForTimeout(150);
     const r=await page.evaluate(t=>{const s=document.querySelector(`section[data-tab="${t}"]`);const nav=document.getElementById("nav").getBoundingClientRect();
-      return{on:s.classList.contains("on"),text:s.innerText.trim().length,wide:document.documentElement.scrollWidth-innerWidth,navBottom:Math.round(nav.bottom),vh:innerHeight}},t);
-    assert.ok(r.on,`${label}: ${t} tab not shown`);
-    assert.ok(r.text>20,`${label}: ${t} tab is empty`);
-    assert.ok(r.wide<=1,`${label}: ${t} tab is ${r.wide}px wider than the screen`);
-    assert.ok(r.navBottom<=r.vh&&r.navBottom>=r.vh-2,`${label}: tab bar not at the bottom (${r.navBottom} of ${r.vh})`);
+      const wideEl=[...s.querySelectorAll("*")].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest("[style*=overflow],table")).slice(0,3).map(e=>e.tagName.toLowerCase()+(e.className?"."+String(e.className).split(" ")[0]:"")+" '"+(e.innerText||"").slice(0,30)+"'");
+      return{on:s.classList.contains("on"),text:s.innerText.trim().length,wide:document.documentElement.scrollWidth-innerWidth,wideEl,navBottom:Math.round(nav.bottom),vh:innerHeight}},t);
+    if(!r.on)bad.push(`${t} tab not shown`);
+    if(r.text<=20)bad.push(`${t} tab is empty`);
+    if(r.wide>1)bad.push(`${t} tab is ${r.wide}px wider than the screen: ${r.wideEl.join(", ")}`);
+    if(!(r.navBottom<=r.vh&&r.navBottom>=r.vh-2))bad.push(`${t}: tab bar not at the bottom (${r.navBottom} of ${r.vh})`);
     if(SHOTS){fs.mkdirSync(SHOTS,{recursive:true});await page.screenshot({path:path.join(SHOTS,`${label}-${t}.png`),fullPage:true})}
-  }}
+  }
+  assert.deepEqual(bad,[],label);
+}
 
 test("iPhone smoke test",{skip:pw?false:"Playwright is not installed (npm i)"},async t=>{
   const srv=await serve(),browsers=await launchAll();

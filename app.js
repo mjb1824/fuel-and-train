@@ -19,7 +19,13 @@ const P_MIN=170,P_MAX=190; // protein target, g/day: reach 170, up to 190 is fin
 /* ---------- storage ---------- */
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}
-S=Object.assign({planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null,mj:{},adj:[],goal:null},S||{});
+const S0={planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null,mj:{},adj:[],goal:null};
+if(!S||typeof S!=="object"||Array.isArray(S))S=null;
+S=Object.assign({},S0,S||{});
+// Repair wrong types (a damaged save or hand-edited backup) so the app still opens. Nothing is thrown away: set-aside values stay in S.bad and go into backups.
+{const bad=(k,v)=>{if(v!=null)(S.bad=S.bad&&typeof S.bad==="object"?S.bad:{})[k]=v};
+ for(const k in S0){const z=S0[k];if(z===null)continue;const v=S[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);S[k]=Array.isArray(z)?[]:{}}}
+ const bl=S.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);S.log=S.log.filter(e=>e&&typeof e==="object")}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}if(typeof pushSync==="function")pushSync()};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1004,10 +1010,12 @@ function weekly(){
     rows.push(`<tr><td>${parse(s).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</td><td>${lg.length?r0(avg(lg,d=>tot(d).kcal)).toLocaleString():"–"}</td><td>${lg.length?r0(avg(lg,d=>tot(d).p)):"–"}</td><td>${wk||"–"}</td><td>${wts.length?r1(avg(wts,d=>S.body[d])):"–"}</td><td>${wa.length?r1(avg(wa,d=>S.waist[d])):"–"}</td><td>${en.length?r1(avg(en,d=>S.checks[d].energy)):"–"}</td></tr>`)}
   $("weekly").innerHTML=`<table><tr><th>Week</th><th>kcal</th><th>Prot.</th><th>Sess.</th><th>Weight</th><th>Waist</th><th>Energy</th></tr>${rows.join("")}</table>`;
 }
+// 7-day average weight at date d from sorted [date, kg] pairs: the green trend line in Trends.
+const avg7=(all,d)=>{const w=all.filter(p=>p[0]<=d&&p[0]>addDays(d,-7)).map(p=>+p[1]);return w.reduce((a,b)=>a+b,0)/w.length};
 function drawW(){
-  const el=$("wFig"),all=Object.entries(S.body).sort(),pts=all.filter(p=>p[0]>=addDays(D(),-90)&&p[0]<=D()),W=el.clientWidth||320,H=el.clientHeight||180;
+  const el=$("wFig"),all=Object.entries(S.body).filter(p=>p[1]!=null&&p[1]!==""&&isFinite(p[1])).sort(),pts=all.filter(p=>p[0]>=addDays(D(),-90)&&p[0]<=D()),W=el.clientWidth||320,H=el.clientHeight||180;
   if(!pts.length){el.innerHTML='<p class="note">Log your weight in Train (or tell Claude) to start this chart.</p>';$("wH").textContent="Body weight";return}
-  const avgAt=d=>{const w=all.filter(p=>p[0]<=d&&p[0]>addDays(d,-7)).map(p=>+p[1]);return w.reduce((a,b)=>a+b,0)/w.length};
+  const avgAt=d=>avg7(all,d);
   const ks=pts.map(p=>+p[1]),av=pts.map(p=>avgAt(p[0])),lo=Math.floor(Math.min(...ks)-0.5),hi=Math.ceil(Math.max(...ks)+0.5),Lm=34,Rm=70,T=10,B=20;
   const t0=parse(pts[0][0]).getTime(),t1=parse(pts[pts.length-1][0]).getTime(),span=Math.max(1,t1-t0);
   const x=i=>Lm+(pts.length===1?(W-Lm-Rm)/2:(parse(pts[i][0]).getTime()-t0)/span*(W-Lm-Rm)),y=v=>T+(hi-v)*(H-T-B)/Math.max(1,hi-lo);
@@ -1244,4 +1252,6 @@ document.addEventListener("focusout",()=>setTimeout(fit,400));
 if(window.visualViewport)visualViewport.addEventListener("resize",later);
 nav.addEventListener("click",()=>setTimeout(fit,50));
 later()})();
+/* Test hook for tests/ (node): does nothing in the app, where FT_TEST is never defined. */
+if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses});
 })();

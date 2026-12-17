@@ -20,12 +20,13 @@ const P_MIN=170,P_MAX=190; // protein target, g/day: reach 170, up to 190 is fin
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}
 const S0={planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null,mj:{},adj:[],goal:null};
-if(!S||typeof S!=="object"||Array.isArray(S))S=null;
-S=Object.assign({},S0,S||{});
-// Repair wrong types (a damaged save or hand-edited backup) so the app still opens. Nothing is thrown away: set-aside values stay in S.bad and go into backups.
-{const bad=(k,v)=>{if(v!=null)(S.bad=S.bad&&typeof S.bad==="object"?S.bad:{})[k]=v};
- for(const k in S0){const z=S0[k];if(z===null)continue;const v=S[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);S[k]=Array.isArray(z)?[]:{}}}
- const bl=S.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);S.log=S.log.filter(e=>e&&typeof e==="object")}}
+// Repair wrong types (a damaged save, hand-edited backup or snapshot) so the app still opens. Nothing is thrown away: set-aside values stay in .bad and go into backups.
+const repair=o=>{if(!o||typeof o!=="object"||Array.isArray(o))o=null;o=Object.assign(JSON.parse(JSON.stringify(S0)),o||{});
+ const bad=(k,v)=>{if(v!=null)(o.bad=o.bad&&typeof o.bad==="object"?o.bad:{})[k]=v};
+ for(const k in S0){const z=S0[k];if(z===null)continue;const v=o[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);o[k]=Array.isArray(z)?[]:{}}}
+ const bl=o.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);o.log=o.log.filter(e=>e&&typeof e==="object")}
+ return o};
+S=repair(S);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}if(typeof pushSync==="function")pushSync()};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -1063,8 +1064,14 @@ function targetsCard(){
 }
 const lastNFrom=(end,n)=>{const a=[];for(let i=Math.ceil(n);i>=0;i--)a.push(addDays(end,-i));return a};
 /* progress photos (IndexedDB, stay on the phone) */
-const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open("fueltrain",1);r.onupgradeneeded=()=>r.result.createObjectStore("photos",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-const idbDo=(mode,fn)=>idb().then(db=>new Promise((ok,no)=>{const st=db.transaction("photos",mode).objectStore("photos"),q=fn(st);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
+let idbWarned=false;
+const idb=()=>new Promise((ok,no)=>{let done=false,tm;const r=indexedDB.open("fueltrain",2);
+  r.onupgradeneeded=()=>{const db=r.result;for(const n of["photos","snaps"])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:"id"})};
+  r.onsuccess=()=>{clearTimeout(tm);const db=r.result;if(done)return db.close();done=true;db.onversionchange=()=>db.close();ok(db)};
+  r.onerror=()=>{clearTimeout(tm);done=true;no(r.error)};
+  // An older copy of the app still open (for example in a Safari tab) can block the upgrade: give up after 3 s and say why.
+  r.onblocked=()=>{tm=setTimeout(()=>{if(done)return;done=true;if(!idbWarned){idbWarned=true;toast("Another copy of the app is open, maybe in Safari. Close it to see photos and snapshots.",4500)}no(new Error("blocked"))},3000)}});
+const idbDo=(mode,fn,name="photos")=>idb().then(db=>new Promise((ok,no)=>{const tx=db.transaction(name,mode),q=fn(tx.objectStore(name));tx.oncomplete=()=>{db.close();ok(q.result)};tx.onerror=tx.onabort=()=>{db.close();no(tx.error||q.error)}}));
 async function photos(){
   const el=$("photos");let ps=[];try{ps=(await idbDo("readonly",s=>s.getAll())).sort((a,b)=>a.date<b.date?1:-1)}catch(e){}
   el.innerHTML=`<div class="thumbs">${ps.map(p=>`<button data-ph="${p.id}"><img src="${p.url}" alt="Progress photo ${p.date}"><span>${parse(p.date).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</span></button>`).join("")}</div>${ps.length?"":'<p class="note" style="margin-top:0">Same spot, same light, every 2 weeks. Photos stay on this phone and are not in backups.</p>'}`;
@@ -1072,6 +1079,47 @@ async function photos(){
     h.q("#phDel").onclick=async()=>{if(!confirm("Delete this photo?"))return;await idbDo("readwrite",s=>s.delete(p.id));dropOverlay(h);photos()}});
 }
 $("phAdd").onclick=async()=>{try{const img=await pickPhoto();await idbDo("readwrite",s=>s.put({id:uid(),date:D(),url:img.url}));toast("Photo saved");photos()}catch(e){if(e&&e.message!=="none")toast("Could not save the photo")}};
+
+/* automatic daily snapshots (IndexedDB, stay on the phone): how the whole log looked when the app was first opened each day, last SNAPN days,
+   plus the newest UNDON "before a restore" copies, saved each time a snapshot is restored, so a restore can be undone. Not a replacement for Export: a lost phone loses them too. */
+const SNAPN=14,UNDON=5,isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k),isUndo=k=>/^undo-\d+$/.test(k);
+// keys to delete: keep the newest SNAPN days and the newest UNDON "before a restore" copies
+const snapOld=ks=>[...ks.filter(isDay).sort().reverse().slice(SNAPN),...ks.filter(isUndo).sort((a,b)=>b.slice(5)-a.slice(5)).slice(UNDON)];
+// Claude spend per month: take a month from src only if it is well formed and counts more requests
+const aiMerge=(dst,src)=>{if(!src||typeof src!=="object")return;for(const m in src){const a=src[m];if(!/^\d{4}-\d\d$/.test(m)||!a||typeof a!=="object"||!isFinite(a.usd)||!isFinite(a.n))continue;
+  const b={usd:+a.usd,n:+a.n};for(const k in a)if(a[k]&&typeof a[k]==="object"&&isFinite(a[k].usd)&&isFinite(a[k].n))b[k]={usd:+a[k].usd,n:+a[k].n};
+  if(!dst[m]||b.n>(+dst[m].n||0))dst[m]=b}};
+const snapData=()=>{const{chat,...d}=S;return JSON.stringify(d)};
+const hasData=o=>o.log.length>0||["works","body","checks","mj","waist"].some(k=>Object.keys(o[k]).length>0);
+let snapBusy=null;
+const snapAuto=()=>snapBusy||(snapBusy=(async()=>{if(!window.indexedDB||!hasData(S))return;const d=iso(new Date()),data=snapData(),n=S.log.length;
+  try{const ks=await idbDo("readonly",s=>s.getAllKeys(),"snaps");if(ks.includes(d))return;
+    await idbDo("readwrite",s=>s.put({id:d,at:Date.now(),n,data}),"snaps");if(tab==="more")snapInfo();
+    const old=snapOld([...ks,d]);if(old.length)await idbDo("readwrite",s=>{old.forEach(k=>s.delete(k));return s.count()},"snaps")}catch(e){}})().finally(()=>{snapBusy=null}));
+const snapList=async()=>{try{return(await idbDo("readonly",s=>s.getAll(),"snaps")).filter(x=>x&&typeof x.data==="string")}catch(e){return[]}};
+async function snapInfo(){const el=$("snapInfo");if(!el)return;const l=(await snapList()).filter(x=>isDay(x.id));let per=null;
+  try{per=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null}catch(e){}
+  const nw=l.map(x=>x.id).sort().pop();
+  el.textContent=(l.length?`Daily snapshots: ${l.length} kept on this phone, newest ${parse(nw).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})}.`:"Daily snapshots start the first time you open the app on a day with something logged.")+" They stay on this phone, so keep exporting too."+(per===true?" This phone has agreed not to clear the app's storage.":"")}
+async function snapSheet(){
+  const l=(await snapList()).filter(x=>isDay(x.id)||isUndo(x.id)).sort((a,b)=>isUndo(a.id)!==isUndo(b.id)?(isUndo(a.id)?-1:1):isUndo(a.id)?b.at-a.at:a.id<b.id?1:-1);
+  const day=t=>new Date(t).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"}),lbl=x=>isUndo(x.id)?"Before a restore, "+day(x.at):day(parse(x.id));
+  const when=x=>new Date(x.at).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});
+  const h=sheet("Daily snapshots",`<p class="note" style="margin-top:0">Each day the app keeps a copy of everything as it was when you first opened it that day. If something went wrong, go back to an earlier day. Your log as it is now is saved first, so you can undo.</p>
+    ${l.length?l.map((x,i)=>`<div class="li"><div>${esc(lbl(x))}<small>${isUndo(x.id)?"Saved at "+when(x):"First opened at "+when(x)} · ${+x.n||0} food entries</small></div><button class="sm" data-snap="${i}">Restore</button></div>`).join(""):'<p class="note">No snapshots yet. The first one is taken the next time you open the app with something logged.</p>'}`);
+  let going=false;
+  h.querySelectorAll("[data-snap]").forEach(b=>b.onclick=async()=>{if(going)return;const x=l[+b.dataset.snap];
+    if(!confirm(`Go back to ${isUndo(x.id)?"your log as it was before the restore at "+when(x)+" on "+day(x.at):"your log as it was when you first opened the app on "+lbl(x)}? Anything added since then will be replaced. Your log as it is now is kept here, so you can undo this.`))return;
+    let o;try{o=JSON.parse(x.data)}catch(e){return toast("That snapshot is damaged and can't be restored")}
+    going=true;h.querySelectorAll("[data-snap]").forEach(y=>y.disabled=true);
+    const t=Math.max(Date.now(),...l.filter(y=>isUndo(y.id)).map(y=>+y.id.slice(5)+1)),old=snapOld([...l.map(y=>y.id),"undo-"+t]);
+    try{await idbDo("readwrite",s=>{old.forEach(k=>s.delete(k));return s.put({id:"undo-"+t,at:t,n:S.log.length,data:snapData()})},"snaps")}catch(e){going=false;h.querySelectorAll("[data-snap]").forEach(y=>y.disabled=false);return toast("Couldn't save your current log first, so nothing was changed",3500)}
+    // Keep what belongs to the phone rather than the log: the coach chat, the last export date, Claude spend and the food-logging model.
+    const{chat,backupAt,ai,foodModel}=S;S=repair(o);S.chat=chat;S.backupAt=Math.max(+backupAt||0,+S.backupAt||0)||null;aiMerge(ai,S.ai);S.ai=ai;if(foodModel!=null)S.foodModel=foodModel;
+    save();dropOverlay(h);toast(isUndo(x.id)?"Back to how it was before that restore":"Restored to "+lbl(x),2500);render()});
+}
+$("snapsBtn").onclick=()=>snapSheet();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)snapAuto()});
 
 /* ---------- more ---------- */
 function more(){
@@ -1094,7 +1142,7 @@ function more(){
   if($("foodModel"))$("foodModel").onchange=e=>{S.foodModel=e.target.value;save();toast("Food logging now uses "+FOOD_MODELS.find(x=>x[0]===e.target.value)[1])};
   if($("aiPaste"))$("aiPaste").onclick=async()=>{try{const t=((await navigator.clipboard.readText())||"").trim();if(!t)return toast("The clipboard is empty. Copy the key first.");$("aiKey").value=t;$("aiSave").click()}catch(e){toast("Couldn't read the clipboard. Allow pasting when iPhone asks.",3500)}};
   if($("aiSave"))$("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
-  kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
+  kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";snapInfo();
   $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
   $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.foods=S.foods.filter(f=>f.id!==b.dataset.rm);for(const c in S.barcodes)if(S.barcodes[c]===b.dataset.rm)delete S.barcodes[c];save();render()});
 }
@@ -1122,6 +1170,9 @@ $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{c
   if(!(S.adj||[]).length&&Array.isArray(j.adj))S.adj=j.adj;if(S.goal==null&&j.goal!=null)S.goal=j.goal;
   const fid=new Set(S.foods.map(x=>x.id));S.foods=[...S.foods,...(j.foods||[]).filter(x=>!fid.has(x.id))];
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
+  if(Array.isArray(j.recent))S.recent=[...S.recent,...j.recent.filter(x=>typeof x==="string"&&!S.recent.includes(x))].slice(0,12);
+  aiMerge(S.ai,j.ai);
+  if(S.foodModel==null&&FOOD_MODELS.some(m=>m[0]===j.foodModel))S.foodModel=j.foodModel;
   save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
 
 /* ---------- keyboard ----------
@@ -1224,7 +1275,7 @@ function kbSettings(){const el=$("kbCard");if(!el)return;
 /* ---------- render ---------- */
 function render(){header();({today,food,train:()=>{train();bodyCard()},coach,trends,more})[tab]()}
 {const q=new URLSearchParams(location.search).get("d");if(q&&/^\d{4}-\d{2}-\d{2}$/.test(q)){cur=parse(q);history.replaceState(null,"",location.pathname)}}
-render();pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
+render();snapAuto();pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)stepsPull()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pushSync(0,true);else pushSync(1500)});
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
@@ -1253,5 +1304,5 @@ if(window.visualViewport)visualViewport.addEventListener("resize",later);
 nav.addEventListener("click",()=>setTimeout(fit,50));
 later()})();
 /* Test hook for tests/ (node): does nothing in the app, where FT_TEST is never defined. */
-if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses});
+if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses,repair,snapOld,hasData,aiMerge});
 })();

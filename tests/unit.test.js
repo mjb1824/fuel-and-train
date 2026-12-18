@@ -160,3 +160,16 @@ test("seeded month: averages behave",()=>{
   const avg=full.reduce((x,d)=>x+a.tot(d).kcal,0)/full.length;assert.ok(avg>1500&&avg<3000,"avg "+avg);
   const w=a.weightRate();assert.ok(w.rate<0&&w.rate>-1,"rate "+w.rate);
 });
+
+test("single odd values are set aside so no tab breaks (bug check 17 Dec)",()=>{
+  const seed=seedBackup(),d="2026-12-16";
+  seed.days[d]={type:"bogus",steps:5000};seed.works[d+"_zumba"]={date:d,kind:"zumba",done:true};
+  seed.workx[d]={acts:[["A",55],["zumba",30]]};seed.adj=[null,{from:"2026-12-01",kcal:-100}];seed.favs=[{id:"f1",name:"broken"},{id:"f2",name:"ok",entries:[]}];
+  const a=loadApp({data:seed}),S=a.S();
+  eq(a.errors.map(e=>e.message),[]);
+  assert.equal(S.days[d].type,undefined);assert.equal(S.days[d].steps,5000);
+  assert.equal(S.works[d+"_zumba"],undefined);eq(S.workx[d].acts,[["A",55]]);
+  eq(S.adj,[{from:"2026-12-01",kcal:-100}]);eq(S.favs.map(f=>f.id),["f2"]);
+  assert.equal(a.goalOf(d),a.get("TYPES")[a.dtype(d)][1]-100);
+  eq(Object.keys(S.bad).sort(),["acts."+d,"adj","favs","type."+d,"works."+d+"_zumba"].sort());
+});

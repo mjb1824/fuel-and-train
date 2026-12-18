@@ -23,9 +23,16 @@ const S0={planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},wa
 if(!S||typeof S!=="object"||Array.isArray(S))S=null;
 S=Object.assign({},S0,S||{});
 // Repair wrong types (a damaged save or hand-edited backup) so the app still opens. Nothing is thrown away: set-aside values stay in S.bad and go into backups.
-{const bad=(k,v)=>{if(v!=null)(S.bad=S.bad&&typeof S.bad==="object"?S.bad:{})[k]=v};
+// Also run after a Restore. Single odd values (a day type, workout or favourite this version doesn't know) are set aside too, so one can't break a whole tab.
+function repairS(){const bad=(k,v)=>{if(v!=null)(S.bad=S.bad&&typeof S.bad==="object"?S.bad:{})[k]=v};
  for(const k in S0){const z=S0[k];if(z===null)continue;const v=S[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);S[k]=Array.isArray(z)?[]:{}}}
- const bl=S.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);S.log=S.log.filter(e=>e&&typeof e==="object")}}
+ const bl=S.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);S.log=S.log.filter(e=>e&&typeof e==="object")}
+ for(const d in S.days){const o=S.days[d];if(!o||typeof o!=="object"||Array.isArray(o)){bad("days."+d,o);delete S.days[d]}else if(o.type!=null&&!TYPES[o.type]){bad("type."+d,o.type);delete o.type}}
+ for(const k in S.works){const w=S.works[k];if(!w||typeof w!=="object"||!PROG[w.kind]){bad("works."+k,w);delete S.works[k]}}
+ for(const m of[S.workx,S.workw])for(const k in m){const W=m[k];if(W&&Array.isArray(W.acts)&&W.acts.some(a=>!Array.isArray(a)||!PROG[a[0]])){bad("acts."+k,W.acts);W.acts=W.acts.filter(a=>Array.isArray(a)&&PROG[a[0]])}}
+ {const a=S.adj.filter(x=>x&&typeof x==="object"&&typeof x.from==="string"&&isFinite(x.kcal));if(a.length!==S.adj.length){bad("adj",S.adj);S.adj=a}}
+ {const f=S.favs.filter(x=>x&&typeof x==="object"&&Array.isArray(x.entries));if(f.length!==S.favs.length){bad("favs",S.favs.filter(x=>!f.includes(x)));S.favs=f}}}
+repairS();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}if(typeof pushSync==="function")pushSync()};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -269,7 +276,7 @@ function coachContext(n){
   const ds=[];for(let i=n-1;i>=0;i--)ds.push(addDays(D(),-i));
   const now=new Date();
   const mjL=mjDoses().slice(-6).map(x=>x.date+(x.dose?" "+x.dose+" mg":"")).join(", "),a=adjOf(D());
-  return `${PROFILE}${a?`\nCALORIE TARGETS ARE CURRENTLY ADJUSTED by ${a>0?"+":""}${a} kcal on every day type (from the weight trend).`:""}${mjL?`\nRECENT MOUNJARO INJECTIONS: ${mjL}. Next due ${mjNext()}.`:""}${kitchenList().length?`\nMY KITCHEN (what I have at home, updated ${new Date(S.kitchen.at).toISOString().slice(0,10)}): ${kitchenList().map(v=>v.name+(v.qty?" "+v.qty:"")).join(", ")}.`:""}\n\nNOW: ${now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${now.toTimeString().slice(0,5)}. The day I'm looking at in the app is ${D()}.\n\nMY LOG, last ${n} days (days with nothing logged may just be unlogged):\n${ds.map(dayFacts).join("\n\n")}\n\nTODAY'S PLAN: ${planOf(D()).meals.map(m=>m.slot+": "+m.r.n).join("; ")}. Workouts: ${planOf(D()).acts.map(a=>a[2]||PROG[a[0]].n).join(", ")}.`;
+  return `${PROFILE}${a?`\nCALORIE TARGETS ARE CURRENTLY ADJUSTED by ${a>0?"+":""}${a} kcal on every day type (from the weight trend).`:""}${mjL?`\nRECENT MOUNJARO INJECTIONS: ${mjL}. Next due ${mjNext()}.`:""}${kitchenList().length?`\nMY KITCHEN (what I have at home, updated ${iso(new Date(S.kitchen.at))}): ${kitchenList().map(v=>v.name+(v.qty?" "+v.qty:"")).join(", ")}.`:""}\n\nNOW: ${now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${now.toTimeString().slice(0,5)}. The day I'm looking at in the app is ${D()}.\n\nMY LOG, last ${n} days (days with nothing logged may just be unlogged):\n${ds.map(dayFacts).join("\n\n")}\n\nTODAY'S PLAN: ${planOf(D()).meals.map(m=>m.slot+": "+m.r.n).join("; ")}. Workouts: ${planOf(D()).acts.map(a=>a[2]||PROG[a[0]].n).join(", ")}.`;
 }
 
 /* ---------- Apple Health steps (an iPhone Shortcut sends the count to the Worker) ---------- */
@@ -596,9 +603,9 @@ function mealEdit(d,i){
 function food(){
   const d=D();$("fRing").innerHTML=ringHTML(d,false);
   const y=addDays(d,-1);
-  $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+e.kcal,0),p=es.reduce((a,e)=>a+e.p,0),ye=entries(y).filter(e=>e.meal===m);
-    return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
-    <div class="mrow"><button class="sm" data-add="${m}">+ ${m}</button>${!es.length&&ye.length?`<button class="sm" data-copy="${m}">Copy yesterday (${r0(ye.reduce((a,e)=>a+e.kcal,0))} kcal)</button>`:""}${es.length?`<button class="sm" data-fav="${m}">☆ Save as favourite</button>`:""}</div>`}).join("")+`<p class="note">Tap an entry to change the amount, what was in it, the meal, or delete it.</p>`;
+  $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+(+e.kcal||0),0),p=es.reduce((a,e)=>a+(+e.p||0),0),ye=entries(y).filter(e=>e.meal===m);
+    return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(+e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
+    <div class="mrow"><button class="sm" data-add="${m}">+ ${m}</button>${!es.length&&ye.length?`<button class="sm" data-copy="${m}">Copy yesterday (${r0(ye.reduce((a,e)=>a+(+e.kcal||0),0))} kcal)</button>`:""}${es.length?`<button class="sm" data-fav="${m}">☆ Save as favourite</button>`:""}</div>`}).join("")+`<p class="note">Tap an entry to change the amount, what was in it, the meal, or delete it.</p>`;
   $("diary").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const e=S.log.find(x=>x.id===b.dataset.ed);if(e)editSheet(e)});
   $("diary").querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addSheet(b.dataset.add));
   $("diary").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{const m=b.dataset.copy;entries(y).filter(e=>e.meal===m).forEach(e=>{const{plan,...rest}=e;S.log.push({...rest,id:uid(),date:d,ts:Date.now()})});save();toast("Copied");render()});
@@ -698,7 +705,7 @@ function addSheet(meal,preset,presetAmt,startMode){
       $("aScan").onclick=()=>scanFlow(f=>{pick(f);$("aAmt").focus()});
       $("aLabel").onclick=()=>labelFlow((f,g)=>{pick(f,g);$("aAmt").focus()});
       $("aQ").oninput=list;$("aAmt").oninput=prev;list();
-      $("aGo").onclick=()=>{const q=+$("aAmt").value;if(!sel||!q)return toast("Pick a food and amount");
+      $("aGo").onclick=()=>{const q=+$("aAmt").value;if(!sel||!(q>0))return toast("Pick a food and amount");
         S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:sel.name,foodId:sel.id,qty:q,qtyTxt:qtyText(sel,q),src:sel.src==="label"?"label":"est",ts:Date.now(),...macrosOf(sel,q)});
         S.recent=[sel.id,...S.recent.filter(x=>x!==sel.id)].slice(0,12);save();toast("Added");sel=null;$("aAmt").value="";$("aQ").value="";list();prev();render()};
     }else if(mode==="meal"){
@@ -711,7 +718,7 @@ function addSheet(meal,preset,presetAmt,startMode){
         undoable("Favourite removed",()=>{if(!S.favs.some(x=>x.id===f.id))S.favs.splice(Math.min(i,S.favs.length),0,f);if(B.isConnected&&mode==="meal")body()})});
     }else{
       B.innerHTML=`<input id="qN" placeholder="Name, e.g. Dinner out" style="margin-top:10px"><div class="grid2" style="margin-top:8px"><input id="qK" type="number" inputmode="numeric" placeholder="kcal"><input id="qP" type="number" inputmode="decimal" placeholder="Protein g"><input id="qC" type="number" inputmode="decimal" placeholder="Carbs g"><input id="qF" type="number" inputmode="decimal" placeholder="Fat g"></div><button class="pri" id="qGo" style="width:100%;margin-top:10px">Add</button>`;
-      $("qGo").onclick=()=>{const n=$("qN").value.trim(),k=+$("qK").value;if(!n||!k)return toast("Name and kcal needed");S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:n,qtyTxt:"quick add",src:"est",ts:Date.now(),kcal:k,p:+$("qP").value||0,c:+$("qC").value||0,f:+$("qF").value||0,fib:0});save();toast("Added");close();render()};
+      $("qGo").onclick=()=>{const n=$("qN").value.trim(),k=+$("qK").value;if(!n||!(k>0))return toast("Name and kcal needed");S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:n,qtyTxt:"quick add",src:"est",ts:Date.now(),kcal:k,p:+$("qP").value||0,c:+$("qC").value||0,f:+$("qF").value||0,fib:0});save();toast("Added");close();render()};
     }
   }
   body();
@@ -765,10 +772,10 @@ function train(){
   $("acts").querySelectorAll("[data-rest]").forEach(b=>b.onclick=()=>rest(+b.dataset.rest));
   const el=$("acts").querySelector(".act.open");if(!el)return;
   const k=el.dataset.k;
-  const store=()=>{const sets={};
+  const store=ev=>{const sets={};
     el.querySelectorAll("select[data-e]").forEach(i=>{const a=(sets[i.dataset.e]=sets[i.dataset.e]||[]);a[i.dataset.i]=a[i.dataset.i]||{};a[i.dataset.i][i.dataset.f]=i.value===""?null:+i.value});
     for(const n in sets){sets[n]=sets[n].filter(s=>s&&s.reps);if(!sets[n].length)delete sets[n]}
-    const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked)dn.checked=true;
+    const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked&&!(ev&&ev.target===dn))dn.checked=true;
     S.works[d+"_"+k]={date:d,kind:k,done:dn.checked,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();
     el.querySelector(".svd").textContent="Saved ✓";const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
   el.querySelectorAll("select[data-e],.mn").forEach(i=>i.addEventListener("change",store));
@@ -1137,13 +1144,14 @@ $("exp").onclick=async()=>{
   try{const file=new File([blob],name,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});S.backupAt=Date.now();save();render();return}}catch(e){if(e&&e.name==="AbortError")return}
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();S.backupAt=Date.now();save();render();
 };
-$("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(j.app!=="fuel-train")throw 0;
+$("imp").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(j.app!=="fuel-train")throw 0;
   const ids=new Set(S.log.map(x=>x.id));S.log=[...S.log,...(j.log||[]).filter(x=>!ids.has(x.id))];
   for(const k of["works","barcodes","days","body","shop","waist","checks","shopx","planx","planw","workx","workw","mj"])S[k]={...(j[k]||{}),...S[k]};
   if(!(S.adj||[]).length&&Array.isArray(j.adj))S.adj=j.adj;if(S.goal==null&&j.goal!=null)S.goal=j.goal;
   const fid=new Set(S.foods.map(x=>x.id));S.foods=[...S.foods,...(j.foods||[]).filter(x=>!fid.has(x.id))];
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
-  save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
+  if(!kitchenList().length&&j.kitchen&&Array.isArray(j.kitchen.items))S.kitchen=j.kitchen;
+  repairS();save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
 
 /* ---------- keyboard ----------
    Some iPhones never show the system keyboard inside a Home Screen web app (an iOS bug; even native dialogs get no keyboard).
@@ -1249,7 +1257,10 @@ render();pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)stepsPull()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pushSync(0,true);else pushSync(1500)});
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=new Date();if(iso(t)!==D()&&tab==="today"){cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()}}});
+// After midnight (the app often resumes from memory), move to the new day on every tab if you were looking at "today". A day you picked yourself stays.
+let shownToday=iso(new Date());
+const rollDay=()=>{const t=iso(new Date());if(t===shownToday)return;if(D()===shownToday)cur=parse(t);shownToday=t;render()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)rollDay()});addEventListener("pageshow",rollDay);addEventListener("focus",rollDay);
 if("serviceWorker" in navigator){
   addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{}));
   let reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(reloaded)return;reloaded=true;location.reload()});

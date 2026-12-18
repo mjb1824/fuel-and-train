@@ -13,5 +13,6 @@ A personal workout, meal-plan and food-tracking web app. Install on iPhone: open
 
 - `tests/unit.test.js`: the maths (rotation week, day totals, recipe macros, calorie targets, day-complete rule, 7-day weight average, weight trend, next-session weights) and checks that every recipe, food and workout in `data.js` exists.
 - `tests/smoke.test.js`: opens every tab at iPhone size with empty, realistic and damaged data and fails on any error; then exports a backup and restores it on an empty phone. Set `FT_SHOTS=folder` to save screenshots.
+- `tests/fixes.test.js`: the bugs from the 17 Dec 2026 bug check stay fixed (new day after midnight on every tab, Restore of My kitchen, no NaN meal totals, no negative quick add, Done can be unticked).
 
 GitHub runs the same tests (Chromium and WebKit) on every pull request. Add a test with every change.

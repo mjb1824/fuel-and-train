@@ -118,6 +118,13 @@ const dayDone=d=>d<iso(new Date())&&entries(d).length>0;
 const fullDay=d=>{const k=tot(d).kcal;if(k<=0)return false;if(dayDone(d))return true;return d<iso(new Date())&&k>=0.6*goalOf(d)};
 const tot=d=>entries(d).reduce((a,e)=>{for(const k of MK)a[k]+=+e[k]||0;return a},{kcal:0,p:0,c:0,f:0,fib:0});
 function toast(t,ms){const el=document.createElement("div");el.className="toast";el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),ms||1800)}
+/* Undo: a delete shows a toast with Undo for 6 s. back() puts back only what was removed, so anything changed meanwhile is kept. */
+let undoEl=null,undoT=0;
+function undoable(t,back){if(undoEl)undoEl.remove();clearTimeout(undoT);
+  const el=document.createElement("div");el.className="toast ut";el.setAttribute("role","status");el.innerHTML='<span></span><button type="button">Undo</button>';el.firstChild.textContent=t;
+  const end=()=>{clearTimeout(undoT);el.remove();if(undoEl===el)undoEl=null};
+  el.querySelector("button").onclick=async()=>{end();if(typeof vkClose==="function")vkClose();try{const ok=await back();save();render();toast(ok===false?"Not put back: you changed it again after deleting, so that version is kept.":"Put back",ok===false?3500:1800)}catch(e){toast("Couldn't undo that",2500)}};
+  document.body.appendChild(el);undoEl=el;undoT=setTimeout(end,6000)}
 const workKey=d=>parse(d).getDay()+"_"+weekOf(parse(d));
 const workOver=d=>S.workx[d]||S.workw[workKey(d)]||null;
 const exOf=(d,k)=>{const W=workOver(d);return(W&&W.ex&&W.ex[k])||PROG[k].ex};
@@ -578,7 +585,10 @@ function mealEdit(d,i){
     const up=m?updLogged(r,m.pid):false;save();dropOverlay(h);toast(up?"Saved. Your logged entry was updated too":"Saved");render()};
   if(h.q("#meReset"))h.q("#meReset").onclick=()=>{if(S.planx[d]&&S.planx[d].m)delete S.planx[d].m[i];if(m.wedited&&confirm("Also stop using your edit on every "+wname+"?"))delete S.planw[wkey];
     const r=planOf(d).meals[i].r;updLogged(r,m.pid);save();dropOverlay(h);toast("Back to the plan");render()};
-  if(h.q("#meDel"))h.q("#meDel").onclick=()=>{S.planx[d].extra=S.planx[d].extra.filter(x=>x&&x.xid!==m.r.xid);S.log.filter(x=>x.date===d&&x.plan===m.pid).forEach(x=>delete x.plan);save();dropOverlay(h);toast("Removed");render()};
+  if(h.q("#meDel"))h.q("#meDel").onclick=()=>{const ex=S.planx[d].extra,j=ex.findIndex(x=>x&&x.xid===m.r.xid),r=ex[j],linked=S.log.filter(x=>x.date===d&&x.plan===m.pid);
+    S.planx[d].extra=ex.filter(x=>x&&x.xid!==m.r.xid);linked.forEach(x=>delete x.plan);save();dropOverlay(h);render();const left=linked.map(x=>x.plan); // render may link them to a same-named planned meal
+    if(r)undoable("Meal removed from the plan",()=>{const X=S.planx[d]=S.planx[d]||{};X.extra=X.extra||[];if(!X.extra.some(x=>x&&x.xid===r.xid))X.extra.splice(Math.min(j,X.extra.length),0,r);
+      linked.forEach((x,n)=>{if(x.plan===left[n]&&S.log.includes(x))x.plan=m.pid})})};
   h.q("#meFav").onclick=()=>{const r=cur(),x=recipeMacros(r,by);S.favs=[{id:uid(),name:r.n,entries:[{name:r.n,qtyTxt:"1 portion",qtyBase:"1 portion",mult:1,base:x,items:r.it||null,src:r.est?"est":"mix",...x}]},...S.favs];save();toast("Saved to favourites")};
 }
 
@@ -612,7 +622,8 @@ function kitchenCard(){const el=$("kitchen");if(!el)return;const it=kitchenList(
   if($("kSpeak"))$("kSpeak").onclick=async()=>{if(!hasAI())return needKey();const t=await listen("What did you buy or use up?");if(t)kitchenUpdate(t,null,t)};
   $("kPhoto").onclick=async()=>{if(!hasAI())return needKey();try{const img=await pickPhoto();kitchenUpdate($("kText").value.trim(),img)}catch(e){if(e.message!=="none")toast(e.message)}};
   $("kGo").onclick=()=>{const t=$("kText").value.trim();if(!t)return toast("Type what you bought or used up");if(typeof vkClose==="function")vkClose();kitchenUpdate(t)};
-  el.querySelectorAll("[data-kx]").forEach(b=>b.onclick=()=>{const l=[...kitchenList()];l.splice(+b.dataset.kx,1);S.kitchen={items:l,at:Date.now()};save();render()});
+  el.querySelectorAll("[data-kx]").forEach(b=>b.onclick=()=>{if(typeof vkClose==="function")vkClose();const old=S.kitchen,l=[...kitchenList()],i=+b.dataset.kx,it=l[i];if(!it)return;l.splice(i,1);const now=S.kitchen={items:l,at:Date.now()};save();render();
+    undoable("Removed "+(it.name||"the item"),()=>{if(S.kitchen===now)S.kitchen=old;else if(!kitchenList().some(v=>v&&String(v.name).toLowerCase()===String(it.name).toLowerCase())){const k=[...kitchenList()];k.splice(Math.min(i,k.length),0,it);S.kitchen={...S.kitchen,items:k}}})});
 }
 async function kitchenUpdate(text,img,said){
   if(!hasAI())return needKey();
@@ -658,7 +669,9 @@ function editSheet(e){
     if(items){const it=items.filter(([id,q])=>by[id]&&q>0);if(JSON.stringify(it)!==JSON.stringify(e.items)){e.items=it;e.changed=1;if(e.src!=="est")e.src=it.some(([id])=>by[id].src!=="label")?"mix":"label"}}
     if(byQty){e.qty=+h.q("#eQ").value||0;e.qtyTxt=qtyText(f,e.qty)}else{const m=+h.q("#eX").value||0;e.qtyBase=e.qtyBase||e.qtyTxt;e.base=base;e.mult=m;e.qtyTxt=m===1?e.qtyBase:(/portion/.test(e.qtyBase)?portionTxt(m):e.qtyBase+" × "+r1(m))}
     save();dropOverlay(h);toast("Saved");render()};
-  h.q("#eDel").onclick=()=>{S.log=S.log.filter(x=>x.id!==e.id);save();dropOverlay(h);toast("Deleted");render()};
+  h.q("#eDel").onclick=()=>{const i=S.log.findIndex(x=>x.id===e.id);S.log=S.log.filter(x=>x.id!==e.id);save();dropOverlay(h);render();
+    undoable("Deleted "+(e.name||"the entry"),()=>{if(S.log.some(x=>x.id===e.id))return;let r=e;if(e.plan!=null&&S.log.some(x=>x.date===e.date&&x.plan===e.plan)){const{plan,...o}=e;r=o} // the planned meal was logged again meanwhile: keep one link
+      S.log.splice(Math.max(0,Math.min(i,S.log.length)),0,r)})};
   h.q("#eDup").onclick=()=>{const{plan,...r}=e;S.log.push({...r,id:uid(),date:D(),ts:Date.now()});save();dropOverlay(h);toast("Logged again");render()};
   h.q("#eFav").onclick=()=>{const{id,date,ts,plan,meal,...r}=e;S.favs=[{id:uid(),name:e.name,entries:[r]},...S.favs];save();toast("Saved to favourites")};
 }
@@ -694,7 +707,8 @@ function addSheet(meal,preset,presetAmt,startMode){
       <div class="rh">My recipes</div>${Object.entries(R).map(([k,r])=>{const x=recipeMacros(r,by);return `<button data-r="${k}">${esc(r.n)}<span>${r0(x.kcal)} kcal · ${r0(x.p)} g</span></button>`}).join("")}</div>`;
       B.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{logRecipe(R[b.dataset.r],$("aMeal").value);toast("Added "+R[b.dataset.r].n);render()});
       B.querySelectorAll("[data-fv]").forEach(b=>b.onclick=()=>{const f=S.favs.find(x=>x.id===b.dataset.fv);f.entries.forEach(e=>S.log.push({...e,id:uid(),date:D(),meal:$("aMeal").value,ts:Date.now()}));save();toast("Added "+f.name);render()});
-      B.querySelectorAll("[data-fx]").forEach(b=>b.onclick=()=>{if(!confirm("Remove this favourite?"))return;S.favs=S.favs.filter(x=>x.id!==b.dataset.fx);save();body()});
+      B.querySelectorAll("[data-fx]").forEach(b=>b.onclick=()=>{const i=S.favs.findIndex(x=>x.id===b.dataset.fx),f=S.favs[i];if(!f)return;S.favs=S.favs.filter(x=>x!==f);save();body();
+        undoable("Favourite removed",()=>{if(!S.favs.some(x=>x.id===f.id))S.favs.splice(Math.min(i,S.favs.length),0,f);if(B.isConnected&&mode==="meal")body()})});
     }else{
       B.innerHTML=`<input id="qN" placeholder="Name, e.g. Dinner out" style="margin-top:10px"><div class="grid2" style="margin-top:8px"><input id="qK" type="number" inputmode="numeric" placeholder="kcal"><input id="qP" type="number" inputmode="decimal" placeholder="Protein g"><input id="qC" type="number" inputmode="decimal" placeholder="Carbs g"><input id="qF" type="number" inputmode="decimal" placeholder="Fat g"></div><button class="pri" id="qGo" style="width:100%;margin-top:10px">Add</button>`;
       $("qGo").onclick=()=>{const n=$("qN").value.trim(),k=+$("qK").value;if(!n||!k)return toast("Name and kcal needed");S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:n,qtyTxt:"quick add",src:"est",ts:Date.now(),kcal:k,p:+$("qP").value||0,c:+$("qC").value||0,f:+$("qF").value||0,fib:0});save();toast("Added");close();render()};
@@ -743,7 +757,7 @@ function train(){
       <div class="arow"><label class="rvx" style="margin:0"><input type="checkbox" class="dn" ${w.done?"checked":""}> Done</label>${sel("mn","",MIN_OPTS.includes(+mins)?MIN_OPTS.map(m=>[m,m+" min"]):[...MIN_OPTS,+mins].sort((x,y)=>x-y).map(m=>[m,m+" min"]),mins,"Minutes")}</div>
       ${pr.note?`<p class="note">${esc(pr.note)}</p>`:""}
       ${ex.length?`${canSame?'<button class="sm same">Same as last time</button>':""}${exs}<div class="mrow" style="margin-top:10px"><span class="note" style="margin:0">Rest timer</span><button class="sm" data-rest="60">1:00</button><button class="sm" data-rest="90">1:30</button><button class="sm" data-rest="150">2:30</button></div>`:""}
-      <p class="note svd">${w.ts?"Saved ✓":"Saves as you pick"}</p></div></div>`}).join("")+
+      <p class="note svd">${w.ts?"Saved ✓":"Saves as you pick"}</p>${S.works[d+"_"+k]?`<button class="sm danger wclr" data-extra="${extra?1:""}">${extra?"Remove this workout":"Clear what's logged"}</button>`:""}</div></div>`}).join("")+
     `<button class="sm" id="trAdd" style="margin-top:4px">+ Log something else</button>`;
   $("trHint").hidden=!!trainOpen;
   $("acts").querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{trainOpen=trainOpen===b.dataset.tg?null:b.dataset.tg;render();if(trainOpen)setTimeout(()=>{const el=document.querySelector(`.act[data-k="${trainOpen}"]`);if(el)el.scrollIntoView({block:"start",behavior:"smooth"})},30)});
@@ -759,6 +773,8 @@ function train(){
     el.querySelector(".svd").textContent="Saved ✓";const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
   el.querySelectorAll("select[data-e],.mn").forEach(i=>i.addEventListener("change",store));
   el.querySelector(".dn").onchange=store;
+  const clr=el.querySelector(".wclr");if(clr)clr.onclick=()=>{const key=d+"_"+k,w=S.works[key];if(!w)return;delete S.works[key];save();render();
+    undoable(clr.dataset.extra?"Workout removed":"Workout log cleared",()=>{if(tab==="train")trainOpen=k;if(S.works[key])return false;S.works[key]=w})};
   const same=el.querySelector(".same");if(same)same.onclick=()=>{for(const e of exOf(d,k)){const L=lastSession(k,e[0],d);if(!L)continue;L.sets[e[0]].forEach((s,i)=>{const q=f=>el.querySelector(`select[data-e="${CSS.escape(e[0])}"][data-i="${i}"][data-f="${f}"]`);
       const kg=q("kg"),rp=q("reps");if(kg&&s.kg!=null){if(![...kg.options].some(o=>+o.value===+s.kg))kg.add(new Option(s.kg+" kg",s.kg));kg.value=s.kg}if(rp&&s.reps)rp.value=s.reps})}
     store();toast("Filled in from last time and saved. Change anything that's different.",2800)};
@@ -801,9 +817,11 @@ function coach(){
   ${scale("sleep","Sleep","bad","great")}${scale("mood","Mood","low","great")}
   <div class="ck"><span>Side effects</span><div class="seg">${SIDE.map(v=>`<button data-side="${v}" class="${(c.side||[]).includes(v)?"on":""}">${v}</button>`).join("")}</div></div>
   <textarea id="ckNote" rows="2" placeholder="Anything else? How the workout felt, cravings, stress…" style="margin-top:8px">${esc(c.note||"")}</textarea></details>
-  <p class="note">Saves as you tap or type; no button needed. Claude reads it for your Coach review: pain, tiredness and side effects change its advice.</p>`;
+  <p class="note">Saves as you tap or type; no button needed. Claude reads it for your Coach review: pain, tiredness and side effects change its advice.</p>
+  <button class="sm danger" id="ckClr" style="margin-top:4px" ${S.checks[d]?"":"hidden"}>Clear this check-in</button>`;
   const cur_={...c,side:[...(c.side||[])]};
-  const ckSave=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),note:$("ckNote").value.trim(),ts:Date.now()};save();$("ckSaved").hidden=false};
+  const ckSave=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),note:$("ckNote").value.trim(),ts:Date.now()};save();$("ckSaved").hidden=false;$("ckClr").hidden=false};
+  $("ckClr").onclick=()=>{if(typeof vkClose==="function")vkClose();const old=S.checks[d];if(!old)return;delete S.checks[d];save();render();undoable("Check-in cleared",()=>{const c=S.checks[d];if(c&&(["energy","hunger","pain","sleep","mood"].some(k=>c[k]!=null)||(c.side||[]).length||c.note||c.painWhere))return false;S.checks[d]=old})};
   $("cCheck").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=k==="pain"?b.dataset.v:+b.dataset.v;cur_[k]=cur_[k]===v?undefined:v;$("cCheck").querySelectorAll(`[data-k="${k}"]`).forEach(x=>x.classList.toggle("on",(k==="pain"?x.dataset.v:+x.dataset.v)===cur_[k]));if(k==="pain")$("ckWhere").hidden=!cur_.pain||cur_.pain==="None";ckSave()});
   $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on");ckSave()});
   ["ckWhere","ckNote"].forEach(id=>{$(id).addEventListener("input",ckSave);$(id).addEventListener("change",ckSave)});
@@ -841,7 +859,7 @@ function mjSheet(date){
   let dz=dose;h.querySelectorAll("[data-dz]").forEach(b=>b.onclick=()=>{dz=+b.dataset.dz;h.querySelectorAll("[data-dz]").forEach(x=>x.classList.toggle("on",x===b))});
   h.q("#mjGo").onclick=()=>{const dd=h.q("#mjD").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(dd)||dd>iso(new Date()))return toast("Pick a date up to today");
     if(dd!==date)delete S.mj[date];S.mj[dd]={dose:dz||null,site:h.q("#mjS").value,ts:Date.now()};if(typeof vkClose==="function")vkClose();save();dropOverlay(h);toast("Injection logged");render()};
-  if(h.q("#mjDel"))h.q("#mjDel").onclick=()=>{if(!confirm("Delete this injection entry?"))return;delete S.mj[date];save();dropOverlay(h);toast("Deleted");render()};
+  if(h.q("#mjDel"))h.q("#mjDel").onclick=()=>{const old=S.mj[date];delete S.mj[date];save();dropOverlay(h);render();undoable("Injection entry deleted",()=>{if(!old||S.mj[date])return false;S.mj[date]=old})};
 }
 function mjInsight(){
   // hunger and energy in the 3 days after an injection vs the rest of the week (needs enough check-ins)
@@ -1069,7 +1087,8 @@ async function photos(){
   const el=$("photos");let ps=[];try{ps=(await idbDo("readonly",s=>s.getAll())).sort((a,b)=>a.date<b.date?1:-1)}catch(e){}
   el.innerHTML=`<div class="thumbs">${ps.map(p=>`<button data-ph="${p.id}"><img src="${p.url}" alt="Progress photo ${p.date}"><span>${parse(p.date).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</span></button>`).join("")}</div>${ps.length?"":'<p class="note" style="margin-top:0">Same spot, same light, every 2 weeks. Photos stay on this phone and are not in backups.</p>'}`;
   el.querySelectorAll("[data-ph]").forEach(b=>b.onclick=()=>{const p=ps.find(x=>x.id===b.dataset.ph);const h=sheet(parse(p.date).toLocaleDateString(),`<img src="${p.url}" alt="" style="width:100%;border-radius:12px"><button class="sm danger" id="phDel" style="margin-top:10px">Delete photo</button>`);
-    h.q("#phDel").onclick=async()=>{if(!confirm("Delete this photo?"))return;await idbDo("readwrite",s=>s.delete(p.id));dropOverlay(h);photos()}});
+    h.q("#phDel").onclick=async()=>{try{await idbDo("readwrite",s=>s.delete(p.id))}catch(e){return toast("Couldn't delete the photo",2500)}dropOverlay(h);photos();
+      undoable("Photo deleted",async()=>{await idbDo("readwrite",s=>s.put(p));photos()})}});
 }
 $("phAdd").onclick=async()=>{try{const img=await pickPhoto();await idbDo("readwrite",s=>s.put({id:uid(),date:D(),url:img.url}));toast("Photo saved");photos()}catch(e){if(e&&e.message!=="none")toast("Could not save the photo")}};
 
@@ -1096,7 +1115,9 @@ function more(){
   if($("aiSave"))$("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
   kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
   $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
-  $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.foods=S.foods.filter(f=>f.id!==b.dataset.rm);for(const c in S.barcodes)if(S.barcodes[c]===b.dataset.rm)delete S.barcodes[c];save();render()});
+  $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const id=b.dataset.rm,i=S.foods.findIndex(f=>f.id===id),f=S.foods[i];if(!f)return;const codes=Object.keys(S.barcodes).filter(c=>S.barcodes[c]===id);
+    S.foods=S.foods.filter(x=>x!==f);for(const c of codes)delete S.barcodes[c];save();render();
+    undoable("Deleted "+(f.name||"the food"),()=>{if(!S.foods.some(x=>x.id===id))S.foods.splice(Math.min(i,S.foods.length),0,f);for(const c of codes)if(!S.barcodes[c])S.barcodes[c]=id})});
 }
 $("sendWeek").onclick=()=>sendWeek();
 $("labelFood").onclick=()=>labelFlow((f,g)=>{toast("Saved to My foods");render()});

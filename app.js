@@ -675,6 +675,26 @@ function editSheet(e){
   h.q("#eDup").onclick=()=>{const{plan,...r}=e;S.log.push({...r,id:uid(),date:D(),ts:Date.now()});save();dropOverlay(h);toast("Logged again");render()};
   h.q("#eFav").onclick=()=>{const{id,date,ts,plan,meal,...r}=e;S.favs=[{id:uid(),name:e.name,entries:[r]},...S.favs];save();toast("Saved to favourites")};
 }
+/* Faster logging (v24): things you've logged before come back in one tap, and a food remembers the amount you had last time. Nothing new is stored; it is all read from the log. */
+// One row per food, or per name for everything else; the row shows your latest entry of it (so the amount you had last time).
+const againKey=e=>e.foodId?"f\u0001"+e.foodId:"n\u0001"+e.name.trim().toLowerCase().replace(/\s+/g," ");
+// often: had at this meal on 2+ days in the last 4 weeks, most days first. recent: the latest other things you logged. q filters by name.
+function againList(meal,q,no=4,nr=4){const t=iso(new Date()),from=addDays(t,-28),M=new Map(),later=(a,b)=>a.date!==b.date?(a.date>b.date?1:-1):(+a.ts||0)-(+b.ts||0);
+  for(const e of S.log){if(!e||typeof e.name!=="string"||!e.name.trim()||typeof e.date!=="string"||e.date>t||e.date<from||!isFinite(+e.kcal)||+e.kcal<0)continue;
+    if(q&&!e.name.toLowerCase().includes(q))continue;
+    const k=againKey(e);let o=M.get(k);if(!o)M.set(k,o={e,days:new Set()});else if(later(e,o.e)>0)o.e=e;if(e.meal===meal)o.days.add(e.date)}
+  const all=[...M.values()],often=all.filter(o=>o.days.size>=2).sort((a,b)=>b.days.size-a.days.size||later(b.e,a.e)).slice(0,no),
+    recent=all.filter(o=>!often.includes(o)).sort((a,b)=>later(b.e,a.e)).slice(0,nr);
+  const by=foodById();return{often:often.map(o=>againFresh(o.e,by)),recent:recent.map(o=>againFresh(o.e,by))}}
+// A food entry is made again from the food as it is now, so label values you added since win over an old estimate.
+// If the food's unit has changed since (the amount would mean something else), or it is gone, the entry is copied as it was, without the link to the food (so editing it later changes the portion, not a wrong amount).
+const sameUnit=(e,f)=>!!f&&+e.qty>0&&e.qtyTxt===qtyText(f,+e.qty);
+function againFresh(e,by){const f=e.foodId&&by[e.foodId];if(!sameUnit(e,f)){if(!e.foodId)return e;const{foodId,qty,...o}=e;return o}const q=+e.qty;return{...e,name:f.name,qtyTxt:qtyText(f,q),src:f.src==="label"?"label":"est",...macrosOf(f,q)}}
+// The amount of this food in your latest entry of it (same unit as the food has now), or null.
+function lastQty(f){let b=null;const t=iso(new Date());for(const e of S.log)if(e&&e.foodId===f.id&&typeof e.date==="string"&&e.date<=t&&sameUnit(e,f)&&(!b||e.date>b.date||e.date===b.date&&(+e.ts||0)>(+b.ts||0)))b=e;return b?+b.qty:null}
+function logAgain(e,meal){const{id,date,ts,plan,meal:m0,changed,...r}=e,n={...r,id:uid(),date:D(),meal,ts:Date.now()};S.log.push(n);
+  if(e.foodId)S.recent=[e.foodId,...S.recent.filter(x=>x!==e.foodId)].slice(0,12);save();render();
+  undoable("Added "+e.name+" to "+meal,()=>{S.log=S.log.filter(x=>x.id!==n.id)});return n}
 function addSheet(meal,preset,presetAmt,startMode){
   let sel=null,mode=startMode||"food",pickRef=null;
   const host=$("sheetHost");
@@ -689,15 +709,18 @@ function addSheet(meal,preset,presetAmt,startMode){
     if(mode==="food"){
       B.innerHTML=`<div style="display:flex;gap:8px;margin-top:10px"><input id="aQ" placeholder="Search foods" autocomplete="off"><button class="pri" id="aScan" style="flex:none">Scan</button><button id="aLabel" style="flex:none" aria-label="Photo of a label">${CAM}</button></div><div class="results" id="aRes"></div><div class="grid2"><input id="aAmt" type="number" step="any" inputmode="decimal" placeholder="Amount"><span id="aUnit" class="note" style="align-self:center;margin:0">pick a food</span></div><div class="preview" id="aPrev">Pick a food and an amount.</div><button class="pri" id="aGo" style="width:100%">Add</button>`;
       const unitOf=f=>f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"(s)";
+      const defAmt=f=>lastQty(f)||(f.unit==="g"?(f.servingG||100):1),unitTxt=f=>{const l=lastQty(f);return unitOf(f)+(l&&+$("aAmt").value===l?" · as last time":"")};
       const list=()=>{const q=$("aQ").value.trim().toLowerCase();const fs=allFoods();const rec=S.recent.map(id=>fs.find(f=>f.id===id)).filter(Boolean);
-        const pool=q?fs.filter(f=>f.name.toLowerCase().includes(q)):[...rec,...fs.filter(f=>!rec.includes(f))];
-        $("aRes").innerHTML=pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||`<p class="note" style="padding:8px">No match. Try Tell Claude, a label photo, or More → My foods.</p>`;
-        $("aRes").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{sel=fs.find(f=>f.id===b.dataset.f);$("aUnit").textContent=unitOf(sel);if(!$("aAmt").value)$("aAmt").value=sel.unit==="g"?(sel.servingG||100):1;list();prev();$("aAmt").focus()})};
-      const prev=()=>{const q=+$("aAmt").value;if(!sel||!q){$("aPrev").textContent="Pick a food and an amount.";return}const m=macrosOf(sel,q);$("aPrev").innerHTML=`<b>${r0(m.kcal)} kcal</b> · P ${r1(m.p)} g · C ${r1(m.c)} g · F ${r1(m.f)} g · Fiber ${r1(m.fib)} g`};
-      const pick=(f,amt)=>{sel=f;$("aUnit").textContent=unitOf(f);$("aAmt").value=amt||(f.unit==="g"?(f.servingG||100):1);$("aQ").value=f.name;list();prev()};pickRef=pick;
+        const pool=q?fs.filter(f=>f.name.toLowerCase().includes(q)):[...rec,...fs.filter(f=>!rec.includes(f))],m=$("aMeal").value,ag=againList(m,q,q?3:4,q?3:4),agl=[...ag.often,...ag.recent];
+        const agRow=(e,i)=>`<button data-ag="${i}" class="again"><div>${esc(e.name)}<small>${esc(e.qtyTxt||"")}${e.qtyTxt?" · ":""}${r0(+e.kcal||0)} kcal · P ${r0(+e.p||0)}</small></div><span class="plus" aria-hidden="true">+</span></button>`;
+        $("aRes").innerHTML=(agl.length?(ag.often.length?`<div class="rh">Often at ${esc(m.toLowerCase())} · tap to add</div>`+ag.often.map(agRow).join(""):"")+(ag.recent.length?`<div class="rh">Recent · tap to add</div>`+ag.recent.map((e,i)=>agRow(e,i+ag.often.length)).join(""):"")+(pool.length?`<div class="rh">${q?"Foods":"All foods"}</div>`:""):"")+pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||`<p class="note" style="padding:8px">No match. Try Tell Claude, a label photo, or More → My foods.</p>`;
+        $("aRes").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const was=sel;sel=fs.find(f=>f.id===b.dataset.f);if(!$("aAmt").value||was&&was!==sel)$("aAmt").value=defAmt(sel);list();prev();$("aAmt").focus()}); // a new food gets its own amount; one you typed before picking is kept
+        $("aRes").querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>{const e=agl[+b.dataset.ag];if(!e)return;if(typeof vkClose==="function")vkClose();logAgain(e,$("aMeal").value);list()})};
+      const prev=()=>{const q=+$("aAmt").value;if(sel)$("aUnit").textContent=unitTxt(sel);if(!sel||!q){$("aPrev").textContent="Pick a food and an amount.";return}const m=macrosOf(sel,q);$("aPrev").innerHTML=`<b>${r0(m.kcal)} kcal</b> · P ${r1(m.p)} g · C ${r1(m.c)} g · F ${r1(m.f)} g · Fiber ${r1(m.fib)} g`};
+      const pick=(f,amt)=>{sel=f;$("aAmt").value=amt||defAmt(f);$("aQ").value=f.name;list();prev()};pickRef=pick;
       $("aScan").onclick=()=>scanFlow(f=>{pick(f);$("aAmt").focus()});
       $("aLabel").onclick=()=>labelFlow((f,g)=>{pick(f,g);$("aAmt").focus()});
-      $("aQ").oninput=list;$("aAmt").oninput=prev;list();
+      $("aQ").oninput=list;$("aAmt").oninput=prev;$("aMeal").onchange=()=>{if(mode==="food")list()};list();
       $("aGo").onclick=()=>{const q=+$("aAmt").value;if(!sel||!q)return toast("Pick a food and amount");
         S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:sel.name,foodId:sel.id,qty:q,qtyTxt:qtyText(sel,q),src:sel.src==="label"?"label":"est",ts:Date.now(),...macrosOf(sel,q)});
         S.recent=[sel.id,...S.recent.filter(x=>x!==sel.id)].slice(0,12);save();toast("Added");sel=null;$("aAmt").value="";$("aQ").value="";list();prev();render()};
@@ -1274,5 +1297,5 @@ if(window.visualViewport)visualViewport.addEventListener("resize",later);
 nav.addEventListener("click",()=>setTimeout(fit,50));
 later()})();
 /* Test hook for tests/ (node): does nothing in the app, where FT_TEST is never defined. */
-if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses});
+if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{againList,lastQty,againKey,againFresh,foodById,S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses});
 })();

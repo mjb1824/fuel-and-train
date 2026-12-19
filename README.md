@@ -12,6 +12,7 @@ A personal workout, meal-plan and food-tracking web app. Install on iPhone: open
 `npm install` once (it fetches Playwright), then `npm test`. It runs:
 
 - `tests/unit.test.js`: the maths (rotation week, day totals, recipe macros, calorie targets, day-complete rule, 7-day weight average, weight trend, next-session weights) and checks that every recipe, food and workout in `data.js` exists.
+- `tests/again.test.js`: the one-tap "Often" and "Recent" rows in Foods and the remembered amount per food, in the code and at iPhone size.
 - `tests/smoke.test.js`: opens every tab at iPhone size with empty, realistic and damaged data and fails on any error; then exports a backup and restores it on an empty phone. Set `FT_SHOTS=folder` to save screenshots.
 
 GitHub runs the same tests (Chromium and WebKit) on every pull request. Add a test with every change.

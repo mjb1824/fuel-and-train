@@ -87,6 +87,7 @@ nav button.on{color:var(--green)}
 .results button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:500;gap:8px;min-height:44px}
 .results button span{color:var(--mute);font-size:13px;white-space:nowrap}
 .results button.sel{background:var(--panel)}
+.results button{align-items:center}.results button .tag{flex:none}.results button.again div{min-width:0}.results button small{display:block;color:var(--mute);font-size:13px;font-weight:400;margin-top:2px}.results button .plus{flex:none;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-size:20px;font-weight:700;line-height:30px;text-align:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .preview{background:var(--panel);border-radius:10px;padding:10px;font-size:14px;margin:8px 0}
 input,textarea,select{touch-action:auto;-webkit-user-select:text;user-select:text}
@@ -216,7 +217,7 @@ body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - va
   <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 22 · deleting something now shows an Undo button for a few seconds, so a slip of the finger costs nothing. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 24 · adding food is faster: things you often eat at that meal, and what you logged recently, are one tap away, and a food remembers the amount you had last time. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -231,8 +232,8 @@ body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - va
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=22"></script>
-<script src="quotes.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="data.js?v=24"></script>
+<script src="quotes.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

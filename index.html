@@ -154,6 +154,8 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 .toast.ut button{flex:none;min-height:44px;min-width:64px;background:none;border:0;color:var(--bg);font-weight:700;font-size:15px;text-decoration:underline;padding:0 12px}
 body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px))}
 .vkopen .toast.ut{bottom:calc(var(--vkh,300px) + 10px);z-index:90}
+/* With a sheet open (e.g. Add food), Undo sits at the top so it doesn't cover the list being tapped. */
+body:not(.vkopen):has(.sheet) .toast.ut{top:max(8px,env(safe-area-inset-top));bottom:auto!important;z-index:95}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 .talk{width:100%;min-height:64px;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}.talk span{font-size:24px}
 .listen{display:flex;align-items:flex-end}.listen>div{text-align:center;width:100%}.micbig{width:110px;height:110px;border-radius:50%;font-size:46px;margin:14px auto 6px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:2px solid var(--line)}

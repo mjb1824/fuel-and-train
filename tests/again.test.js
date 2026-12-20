@@ -94,6 +94,8 @@ test("Log again in one tap, at iPhone size",{skip:pw?false:"Playwright is not in
         const e=S.log[S.log.length-1];assert.equal(e.name,first);assert.equal(e.meal,"Snacks");assert.equal(e.date,TODAY);assert.equal(e.plan,undefined);
         assert.match(await page.locator(".toast.ut").innerText(),/Added .* to Snacks/);
         assert.equal(await page.locator("#sh").count(),1,"sheet stays open for the next thing");
+        const[tb,pb]=await page.evaluate(()=>[document.querySelector(".toast.ut").getBoundingClientRect().bottom,document.querySelector("#sh>div").getBoundingClientRect().top]);
+        assert.ok(tb<=pb,`Undo toast (bottom ${tb}) stays above the sheet (top ${pb}), off the list being tapped`);
         await shot(page,`${bn}-again-added`);
         await page.locator(".toast.ut button").click();await page.waitForTimeout(150);
         S=await saved(page);assert.equal(S.log.length,n0);assert.ok(!S.log.some(x=>x.id===e.id));

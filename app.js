@@ -543,7 +543,7 @@ function ingUI(h,pre,items,onChange){
     L.querySelectorAll("[data-j]").forEach(x=>x.oninput=()=>{const j=+x.dataset.j;items[j][1]=+x.value||0;const f=by[items[j][0]],v=macrosOf(f,items[j][1]);x.closest(".rv").querySelector("small").textContent=`${r0(v.kcal)} kcal · P ${r1(v.p)}`;onChange()});
     L.querySelectorAll("[data-rm]").forEach(x=>x.onclick=()=>{items.splice(+x.dataset.rm,1);draw();onChange()})};
   q.oninput=()=>{const s=q.value.trim().toLowerCase();if(!s){res.hidden=true;return}const fs=allFoods().filter(f=>f.name.toLowerCase().includes(s)).slice(0,8);res.hidden=false;
-    res.innerHTML=fs.map(f=>`<button data-add="${esc(f.id)}">${esc(f.name)}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||'<p class="note" style="padding:8px">No match. Add it in More → My foods.</p>';
+    res.innerHTML=fs.map(f=>`<button data-add="${esc(f.id)}">${esc(f.name)}<span>${esc(f.kcal)} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||'<p class="note" style="padding:8px">No match. Add it in More → My foods.</p>';
     res.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const f=by[b.dataset.add];items.push([f.id,f.unit==="g"?(f.servingG||100):1]);q.value="";res.hidden=true;draw();onChange();if(typeof vkClose==="function")vkClose()})};
   draw();return{draw};
 }
@@ -597,7 +597,7 @@ function food(){
   const d=D();$("fRing").innerHTML=ringHTML(d,false);
   const y=addDays(d,-1);
   $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+e.kcal,0),p=es.reduce((a,e)=>a+e.p,0),ye=entries(y).filter(e=>e.meal===m);
-    return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
+    return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${esc(e.id)}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
     <div class="mrow"><button class="sm" data-add="${m}">+ ${m}</button>${!es.length&&ye.length?`<button class="sm" data-copy="${m}">Copy yesterday (${r0(ye.reduce((a,e)=>a+e.kcal,0))} kcal)</button>`:""}${es.length?`<button class="sm" data-fav="${m}">☆ Save as favourite</button>`:""}</div>`}).join("")+`<p class="note">Tap an entry to change the amount, what was in it, the meal, or delete it.</p>`;
   $("diary").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const e=S.log.find(x=>x.id===b.dataset.ed);if(e)editSheet(e)});
   $("diary").querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addSheet(b.dataset.add));
@@ -654,7 +654,7 @@ function editSheet(e){
   let base=e.base||Object.fromEntries(MK.map(k=>[k,(+e[k]||0)/mult]));
   const h=sheet("Edit entry",`<input id="eN" value="${esc(e.name)}" aria-label="Name">
     <label class="lbl">Meal<select id="eM">${MEALS.map(m=>`<option ${m===e.meal?"selected":""}>${m}</option>`).join("")}</select></label>
-    ${byQty?`<label class="lbl">Amount (${f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"s"})<input id="eQ" type="number" step="any" inputmode="decimal" value="${e.qty}"></label>`
+    ${byQty?`<label class="lbl">Amount (${f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"s"})<input id="eQ" type="number" step="any" inputmode="decimal" value="${esc(e.qty)}"></label>`
       :`${items?`<h3 style="margin-top:12px">What was in it <span class="note" style="font-weight:400">(1 portion)</span></h3><div id="eiI"></div><div style="position:relative"><input id="eiQ" placeholder="+ Add an ingredient (search)" autocomplete="off" style="margin-top:8px"><div class="results" id="eiRes" hidden></div></div>`:""}<label class="lbl">Portion</label><div class="seg" id="eP">${[0.5,0.75,1,1.25,1.5,2].map(m=>`<button data-p="${m}" class="${m===mult?"on":""}">${m===0.5?"½":m===0.75?"¾":m===1.25?"1¼":m===1.5?"1½":m}×</button>`).join("")}</div><input id="eX" type="number" step="any" inputmode="decimal" value="${mult}" style="margin-top:8px" aria-label="Multiplier">`}
     <div class="preview" id="ePrev"></div>
     <button class="pri" id="eGo" style="width:100%">Save</button>
@@ -691,7 +691,7 @@ function addSheet(meal,preset,presetAmt,startMode){
       const unitOf=f=>f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"(s)";
       const list=()=>{const q=$("aQ").value.trim().toLowerCase();const fs=allFoods();const rec=S.recent.map(id=>fs.find(f=>f.id===id)).filter(Boolean);
         const pool=q?fs.filter(f=>f.name.toLowerCase().includes(q)):[...rec,...fs.filter(f=>!rec.includes(f))];
-        $("aRes").innerHTML=pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||`<p class="note" style="padding:8px">No match. Try Tell Claude, a label photo, or More → My foods.</p>`;
+        $("aRes").innerHTML=pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${esc(f.kcal)} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||`<p class="note" style="padding:8px">No match. Try Tell Claude, a label photo, or More → My foods.</p>`;
         $("aRes").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{sel=fs.find(f=>f.id===b.dataset.f);$("aUnit").textContent=unitOf(sel);if(!$("aAmt").value)$("aAmt").value=sel.unit==="g"?(sel.servingG||100):1;list();prev();$("aAmt").focus()})};
       const prev=()=>{const q=+$("aAmt").value;if(!sel||!q){$("aPrev").textContent="Pick a food and an amount.";return}const m=macrosOf(sel,q);$("aPrev").innerHTML=`<b>${r0(m.kcal)} kcal</b> · P ${r1(m.p)} g · C ${r1(m.c)} g · F ${r1(m.f)} g · Fiber ${r1(m.fib)} g`};
       const pick=(f,amt)=>{sel=f;$("aUnit").textContent=unitOf(f);$("aAmt").value=amt||(f.unit==="g"?(f.servingG||100):1);$("aQ").value=f.name;list();prev()};pickRef=pick;
@@ -703,7 +703,7 @@ function addSheet(meal,preset,presetAmt,startMode){
         S.recent=[sel.id,...S.recent.filter(x=>x!==sel.id)].slice(0,12);save();toast("Added");sel=null;$("aAmt").value="";$("aQ").value="";list();prev();render()};
     }else if(mode==="meal"){
       const by=foodById();
-      B.innerHTML=`<div class="results" style="max-height:60vh">${S.favs.length?`<div class="rh">Favourites</div>`+S.favs.map(f=>{const k=f.entries.reduce((a,e)=>a+(+e.kcal||0),0),p=f.entries.reduce((a,e)=>a+(+e.p||0),0);return `<div class="favrow"><button data-fv="${f.id}">★ ${esc(f.name)}<span>${r0(k)} kcal · ${r0(p)} g</span></button><button class="x" data-fx="${f.id}" aria-label="Remove favourite">×</button></div>`}).join(""):""}
+      B.innerHTML=`<div class="results" style="max-height:60vh">${S.favs.length?`<div class="rh">Favourites</div>`+S.favs.map(f=>{const k=f.entries.reduce((a,e)=>a+(+e.kcal||0),0),p=f.entries.reduce((a,e)=>a+(+e.p||0),0);return `<div class="favrow"><button data-fv="${esc(f.id)}">★ ${esc(f.name)}<span>${r0(k)} kcal · ${r0(p)} g</span></button><button class="x" data-fx="${esc(f.id)}" aria-label="Remove favourite">×</button></div>`}).join(""):""}
       <div class="rh">My recipes</div>${Object.entries(R).map(([k,r])=>{const x=recipeMacros(r,by);return `<button data-r="${k}">${esc(r.n)}<span>${r0(x.kcal)} kcal · ${r0(x.p)} g</span></button>`}).join("")}</div>`;
       B.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{logRecipe(R[b.dataset.r],$("aMeal").value);toast("Added "+R[b.dataset.r].n);render()});
       B.querySelectorAll("[data-fv]").forEach(b=>b.onclick=()=>{const f=S.favs.find(x=>x.id===b.dataset.fv);f.entries.forEach(e=>S.log.push({...e,id:uid(),date:D(),meal:$("aMeal").value,ts:Date.now()}));save();toast("Added "+f.name);render()});
@@ -757,7 +757,7 @@ function train(){
       <div class="arow"><label class="rvx" style="margin:0"><input type="checkbox" class="dn" ${w.done?"checked":""}> Done</label>${sel("mn","",MIN_OPTS.includes(+mins)?MIN_OPTS.map(m=>[m,m+" min"]):[...MIN_OPTS,+mins].sort((x,y)=>x-y).map(m=>[m,m+" min"]),mins,"Minutes")}</div>
       ${pr.note?`<p class="note">${esc(pr.note)}</p>`:""}
       ${ex.length?`${canSame?'<button class="sm same">Same as last time</button>':""}${exs}<div class="mrow" style="margin-top:10px"><span class="note" style="margin:0">Rest timer</span><button class="sm" data-rest="60">1:00</button><button class="sm" data-rest="90">1:30</button><button class="sm" data-rest="150">2:30</button></div>`:""}
-      <p class="note svd">${w.ts?"Saved ✓":"Saves as you pick"}</p>${S.works[d+"_"+k]?`<button class="sm danger wclr" data-extra="${extra?1:""}">${extra?"Remove this workout":"Clear what's logged"}</button>`:""}</div></div>`}).join("")+
+      <p class="note svd">${w.ts?"Saved ✓":"Saves as you pick"}</p><button class="sm danger wclr" data-extra="${extra?1:""}" ${S.works[d+"_"+k]?"":"hidden"}>${extra?"Remove this workout":"Clear what's logged"}</button></div></div>`}).join("")+
     `<button class="sm" id="trAdd" style="margin-top:4px">+ Log something else</button>`;
   $("trHint").hidden=!!trainOpen;
   $("acts").querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{trainOpen=trainOpen===b.dataset.tg?null:b.dataset.tg;render();if(trainOpen)setTimeout(()=>{const el=document.querySelector(`.act[data-k="${trainOpen}"]`);if(el)el.scrollIntoView({block:"start",behavior:"smooth"})},30)});
@@ -770,7 +770,7 @@ function train(){
     for(const n in sets){sets[n]=sets[n].filter(s=>s&&s.reps);if(!sets[n].length)delete sets[n]}
     const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked)dn.checked=true;
     S.works[d+"_"+k]={date:d,kind:k,done:dn.checked,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();
-    el.querySelector(".svd").textContent="Saved ✓";const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
+    el.querySelector(".svd").textContent="Saved ✓";el.querySelector(".wclr").hidden=false;const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
   el.querySelectorAll("select[data-e],.mn").forEach(i=>i.addEventListener("change",store));
   el.querySelector(".dn").onchange=store;
   const clr=el.querySelector(".wclr");if(clr)clr.onclick=()=>{const key=d+"_"+k,w=S.works[key];if(!w)return;delete S.works[key];save();render();
@@ -1114,7 +1114,7 @@ function more(){
   if($("aiPaste"))$("aiPaste").onclick=async()=>{try{const t=((await navigator.clipboard.readText())||"").trim();if(!t)return toast("The clipboard is empty. Copy the key first.");$("aiKey").value=t;$("aiSave").click()}catch(e){toast("Couldn't read the clipboard. Allow pasting when iPhone asks.",3500)}};
   if($("aiSave"))$("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
   kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
-  $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
+  $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${esc(f.kcal)} kcal · P ${esc(f.p)} · C ${esc(f.c)} · F ${esc(f.f)} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
   $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const id=b.dataset.rm,i=S.foods.findIndex(f=>f.id===id),f=S.foods[i];if(!f)return;const codes=Object.keys(S.barcodes).filter(c=>S.barcodes[c]===id);
     S.foods=S.foods.filter(x=>x!==f);for(const c of codes)delete S.barcodes[c];save();render();
     undoable("Deleted "+(f.name||"the food"),()=>{if(!S.foods.some(x=>x.id===id))S.foods.splice(Math.min(i,S.foods.length),0,f);for(const c of codes)if(!S.barcodes[c])S.barcodes[c]=id})});

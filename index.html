@@ -87,6 +87,7 @@ nav button.on{color:var(--green)}
 .results button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:500;gap:8px;min-height:44px}
 .results button span{color:var(--mute);font-size:13px;white-space:nowrap}
 .results button.sel{background:var(--panel)}
+.results button{align-items:center}.results button .tag{flex:none}.results button.again div{min-width:0}.results button small{display:block;color:var(--mute);font-size:13px;font-weight:400;margin-top:2px}.results button .plus{flex:none;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-size:20px;font-weight:700;line-height:30px;text-align:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .preview{background:var(--panel);border-radius:10px;padding:10px;font-size:14px;margin:8px 0}
 input,textarea,select{touch-action:auto;-webkit-user-select:text;user-select:text}
@@ -153,6 +154,8 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 .toast.ut button{flex:none;min-height:44px;min-width:64px;background:none;border:0;color:var(--bg);font-weight:700;font-size:15px;text-decoration:underline;padding:0 12px}
 body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px))}
 .vkopen .toast.ut{bottom:calc(var(--vkh,300px) + 10px);z-index:90}
+/* With a sheet open (e.g. Add food), Undo sits at the top so it doesn't cover the list being tapped. */
+body:not(.vkopen):has(.sheet) .toast.ut{top:max(8px,env(safe-area-inset-top));bottom:auto!important;z-index:95}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 .talk{width:100%;min-height:64px;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}.talk span{font-size:24px}
 .listen{display:flex;align-items:flex-end}.listen>div{text-align:center;width:100%}.micbig{width:110px;height:110px;border-radius:50%;font-size:46px;margin:14px auto 6px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:2px solid var(--line)}

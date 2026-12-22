@@ -89,7 +89,7 @@ test("Log again in one tap, at iPhone size",{skip:pw?false:"Playwright is not in
         assert.ok(/often at snacks/i.test(heads[0]),"often first: "+heads);assert.ok(heads.some(h=>/recent/i.test(h)));assert.ok(heads.some(h=>/all foods/i.test(h)));
         await shot(page,`${bn}-again-sheet`);
         const n0=(await saved(page)).log.length,first=(await page.locator("#aRes [data-ag]").first().innerText()).split("\n")[0];
-        await page.locator("#aRes [data-ag]").first().click();
+        await page.locator("#aRes [data-ag]").first().dblclick(); // a double tap logs one thing
         let S=await saved(page);assert.equal(S.log.length,n0+1);
         const e=S.log[S.log.length-1];assert.equal(e.name,first);assert.equal(e.meal,"Snacks");assert.equal(e.date,TODAY);assert.equal(e.plan,undefined);
         assert.match(await page.locator(".toast.ut").innerText(),/Added .* to Snacks/);

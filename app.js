@@ -23,12 +23,17 @@ const S0={planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},wa
 // Repair wrong types (a damaged save, hand-edited backup or snapshot) so the app still opens. Nothing is thrown away: set-aside values stay in .bad and go into backups.
 // Also run after a Restore. Single odd values (a day type, workout or favourite this version doesn't know) are set aside too, so one can't break a whole tab.
 const repair=o=>{if(!o||typeof o!=="object"||Array.isArray(o))o=null;o=Object.assign(JSON.parse(JSON.stringify(S0)),o||{});
- const bad=(k,v)=>{if(v!=null)(o.bad=o.bad&&typeof o.bad==="object"?o.bad:{})[k]=v};
+ const bad=(k,v)=>{if(v==null)return;const B=o.bad=o.bad&&typeof o.bad==="object"?o.bad:{},j=JSON.stringify(v);let n=k,i=2;while(n in B&&JSON.stringify(B[n])!==j)n=k+"#"+i++;B[n]=v}; // never overwrites what an earlier repair set aside
+ const isO=x=>!!x&&typeof x==="object"&&!Array.isArray(x),num=(x,k,at)=>{const v=x[k];if(v==null||typeof v==="number")return;if(typeof v==="string"&&v.trim()&&isFinite(v))x[k]=+v;else{bad(at,v);x[k]=null}}; // these numbers go into the page as they are, so they must be numbers
  for(const k in S0){const z=S0[k];if(z===null)continue;const v=o[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);o[k]=Array.isArray(z)?[]:{}}}
  const bl=o.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);o.log=o.log.filter(e=>e&&typeof e==="object")}
  for(const d in o.days){const y=o.days[d];if(!y||typeof y!=="object"||Array.isArray(y)){bad("days."+d,y);delete o.days[d]}else if(y.type!=null&&!TYPES[y.type]){bad("type."+d,y.type);delete y.type}}
- for(const k in o.works){const w=o.works[k];if(!w||typeof w!=="object"||!PROG[w.kind]){bad("works."+k,w);delete o.works[k]}}
- for(const m of[o.workx,o.workw])for(const k in m){const W=m[k];if(W&&Array.isArray(W.acts)&&W.acts.some(a=>!Array.isArray(a)||!PROG[a[0]])){bad("acts."+k,W.acts);W.acts=W.acts.filter(a=>Array.isArray(a)&&PROG[a[0]])}}
+ for(const k in o.works){const w=o.works[k];if(!w||typeof w!=="object"||!PROG[w.kind]){bad("works."+k,w);delete o.works[k]}else num(w,"minutes","minutes."+k)}
+ for(const k in o.mj)if(!/^\d{4}-\d\d-\d\d$/.test(k)||!isO(o.mj[k])){bad("mj."+k,o.mj[k]);delete o.mj[k]}else num(o.mj[k],"dose","dose."+k);
+ num(o,"goal","goal");for(const e of o.log)num(e,"mult","mult."+e.id);
+ {const f=o.foods.filter(x=>isO(x)&&typeof x.name==="string"&&x.id!=null);if(f.length!==o.foods.length){bad("foods",o.foods.filter(x=>!f.includes(x)));o.foods=f}}
+ if(isO(o.kitchen)&&Array.isArray(o.kitchen.items)){const it=o.kitchen.items,f=it.filter(x=>isO(x)&&typeof x.name==="string");if(f.length!==it.length){bad("kitchen",it.filter(x=>!f.includes(x)));o.kitchen.items=f}}
+ for(const m of[o.workx,o.workw])for(const k in m){const W=m[k];if(W&&W.acts!=null&&!Array.isArray(W.acts)){bad("acts."+k,W.acts);delete W.acts}if(W&&Array.isArray(W.acts))W.acts.forEach(a=>{if(Array.isArray(a)){num(a,1,"actmin."+k);a[1]??=30}});if(W&&W.ex!=null){if(!isO(W.ex)){bad("ex."+k,W.ex);delete W.ex}else for(const x in W.ex)if(!Array.isArray(W.ex[x])||!W.ex[x].every(Array.isArray)){bad("ex."+k+"."+x,W.ex[x]);delete W.ex[x]}else W.ex[x].forEach(e=>[0,3,12].forEach((z,j)=>{num(e,j+1,"exnum."+k);e[j+1]??=z}))}if(W&&Array.isArray(W.acts)&&W.acts.some(a=>!Array.isArray(a)||!PROG[a[0]])){bad("acts."+k,W.acts);W.acts=W.acts.filter(a=>Array.isArray(a)&&PROG[a[0]])}}
  {const a=o.adj.filter(x=>x&&typeof x==="object"&&typeof x.from==="string"&&isFinite(x.kcal));if(a.length!==o.adj.length){bad("adj",o.adj);o.adj=a}for(const x of o.adj)x.kcal=+x.kcal} // a number saved as text ("-200") would be glued onto the target, not added
  {const f=o.favs.filter(x=>x&&typeof x==="object"&&Array.isArray(x.entries));if(f.length!==o.favs.length){bad("favs",o.favs.filter(x=>!f.includes(x)));o.favs=f}}
  return o};
@@ -546,7 +551,7 @@ function ingUI(h,pre,items,onChange){
   const by=foodById(),L=h.q("#"+pre+"I"),q=h.q("#"+pre+"Q"),res=h.q("#"+pre+"Res");
   const unit=f=>f.unit==="g"?(f.id==="milk-lf"?"ml":"g"):esc(f.serving);
   const draw=()=>{L.innerHTML=items.map(([id,qq],j)=>{const f=by[id];if(!f)return "";const v=macrosOf(f,qq);
-      return `<div class="rv" style="grid-template-columns:minmax(0,1fr) auto auto"><div><b>${esc(f.name)}</b><small>${r0(v.kcal)} kcal · P ${r1(v.p)}</small></div><div class="amt"><input type="number" step="any" inputmode="decimal" data-j="${j}" value="${qq}" aria-label="Amount of ${esc(f.name)}"><span>${unit(f)}</span></div><button class="x" data-rm="${j}" aria-label="Remove ${esc(f.name)}">×</button></div>`}).join("")||'<p class="note">No ingredients. Search below to add.</p>';
+      return `<div class="rv" style="grid-template-columns:minmax(0,1fr) auto auto"><div><b>${esc(f.name)}</b><small>${r0(v.kcal)} kcal · P ${r1(v.p)}</small></div><div class="amt"><input type="number" step="any" inputmode="decimal" data-j="${j}" value="${esc(qq)}" aria-label="Amount of ${esc(f.name)}"><span>${unit(f)}</span></div><button class="x" data-rm="${j}" aria-label="Remove ${esc(f.name)}">×</button></div>`}).join("")||'<p class="note">No ingredients. Search below to add.</p>';
     L.querySelectorAll("[data-j]").forEach(x=>x.oninput=()=>{const j=+x.dataset.j;items[j][1]=+x.value||0;const f=by[items[j][0]],v=macrosOf(f,items[j][1]);x.closest(".rv").querySelector("small").textContent=`${r0(v.kcal)} kcal · P ${r1(v.p)}`;onChange()});
     L.querySelectorAll("[data-rm]").forEach(x=>x.onclick=()=>{items.splice(+x.dataset.rm,1);draw();onChange()})};
   q.oninput=()=>{const s=q.value.trim().toLowerCase();if(!s){res.hidden=true;return}const fs=allFoods().filter(f=>f.name.toLowerCase().includes(s)).slice(0,8);res.hidden=false;
@@ -717,12 +722,13 @@ function addSheet(meal,preset,presetAmt,startMode){
       B.innerHTML=`<div style="display:flex;gap:8px;margin-top:10px"><input id="aQ" placeholder="Search foods" autocomplete="off"><button class="pri" id="aScan" style="flex:none">Scan</button><button id="aLabel" style="flex:none" aria-label="Photo of a label">${CAM}</button></div><div class="results" id="aRes"></div><div class="grid2"><input id="aAmt" type="number" step="any" inputmode="decimal" placeholder="Amount"><span id="aUnit" class="note" style="align-self:center;margin:0">pick a food</span></div><div class="preview" id="aPrev">Pick a food and an amount.</div><button class="pri" id="aGo" style="width:100%">Add</button>`;
       const unitOf=f=>f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"(s)";
       const defAmt=f=>lastQty(f)||(f.unit==="g"?(f.servingG||100):1),unitTxt=f=>{const l=lastQty(f);return unitOf(f)+(l&&+$("aAmt").value===l?" · as last time":"")};
-      const list=()=>{const q=$("aQ").value.trim().toLowerCase();const fs=allFoods();const rec=S.recent.map(id=>fs.find(f=>f.id===id)).filter(Boolean);
+      let agT=-1e4;const list=()=>{const q=$("aQ").value.trim().toLowerCase();const fs=allFoods();const rec=S.recent.map(id=>fs.find(f=>f.id===id)).filter(Boolean);
         const pool=q?fs.filter(f=>f.name.toLowerCase().includes(q)):[...rec,...fs.filter(f=>!rec.includes(f))],m=$("aMeal").value,ag=againList(m,q,q?3:4,q?3:4),agl=[...ag.often,...ag.recent];
         const agRow=(e,i)=>`<button data-ag="${i}" class="again"><div>${esc(e.name)}<small>${esc(e.qtyTxt||"")}${e.qtyTxt?" · ":""}${r0(+e.kcal||0)} kcal · P ${r0(+e.p||0)}</small></div><span class="plus" aria-hidden="true">+</span></button>`;
         $("aRes").innerHTML=(agl.length?(ag.often.length?`<div class="rh">Often at ${esc(m.toLowerCase())} · tap to add</div>`+ag.often.map(agRow).join(""):"")+(ag.recent.length?`<div class="rh">Recent · tap to add</div>`+ag.recent.map((e,i)=>agRow(e,i+ag.often.length)).join(""):"")+(pool.length?`<div class="rh">${q?"Foods":"All foods"}</div>`:""):"")+pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${esc(f.kcal)} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||`<p class="note" style="padding:8px">No match. Try Tell Claude, a label photo, or More → My foods.</p>`;
         $("aRes").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const was=sel;sel=fs.find(f=>f.id===b.dataset.f);if(!$("aAmt").value||was&&was!==sel)$("aAmt").value=defAmt(sel);list();prev();$("aAmt").focus()}); // a new food gets its own amount; one you typed before picking is kept
-        $("aRes").querySelectorAll("[data-ag]").forEach(b=>b.onclick=()=>{const e=agl[+b.dataset.ag];if(!e)return;if(typeof vkClose==="function")vkClose();logAgain(e,$("aMeal").value);list()})};
+        $("aRes").querySelectorAll("[data-ag]").forEach(b=>b.onclick=ev=>{const e=agl[+b.dataset.ag];if(!e||ev.timeStamp-agT<500)return;agT=ev.timeStamp; // the rows reorder after a tap, so a double tap must not log the next food
+          if(typeof vkClose==="function")vkClose();logAgain(e,$("aMeal").value);list()})};
       const prev=()=>{const q=+$("aAmt").value;if(sel)$("aUnit").textContent=unitTxt(sel);if(!sel||!q){$("aPrev").textContent="Pick a food and an amount.";return}const m=macrosOf(sel,q);$("aPrev").innerHTML=`<b>${r0(m.kcal)} kcal</b> · P ${r1(m.p)} g · C ${r1(m.c)} g · F ${r1(m.f)} g · Fiber ${r1(m.fib)} g`};
       const pick=(f,amt)=>{sel=f;$("aAmt").value=amt||defAmt(f);$("aQ").value=f.name;list();prev()};pickRef=pick;
       $("aScan").onclick=()=>scanFlow(f=>{pick(f);$("aAmt").focus()});
@@ -795,10 +801,10 @@ function train(){
   $("acts").querySelectorAll("[data-rest]").forEach(b=>b.onclick=()=>rest(+b.dataset.rest));
   const el=$("acts").querySelector(".act.open");if(!el)return;
   const k=el.dataset.k;
-  const store=ev=>{const sets={};
+  const store=()=>{const sets={};
     el.querySelectorAll("select[data-e]").forEach(i=>{const a=(sets[i.dataset.e]=sets[i.dataset.e]||[]);a[i.dataset.i]=a[i.dataset.i]||{};a[i.dataset.i][i.dataset.f]=i.value===""?null:+i.value});
     for(const n in sets){sets[n]=sets[n].filter(s=>s&&s.reps);if(!sets[n].length)delete sets[n]}
-    const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked&&!(ev&&ev.target===dn))dn.checked=true;
+    const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked&&!Object.keys((S.works[d+"_"+k]||{}).sets||{}).length)dn.checked=true; // the first set ticks Done; if you untick it, it stays unticked
     S.works[d+"_"+k]={date:d,kind:k,done:dn.checked,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();
     el.querySelector(".svd").textContent="Saved ✓";el.querySelector(".wclr").hidden=false;const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
   el.querySelectorAll("select[data-e],.mn").forEach(i=>i.addEventListener("change",store));

@@ -29,6 +29,7 @@ test("19 Dec bug check fixes",{skip:pw?false:"Playwright is not installed (npm i
       s.log.push({id:X("log id"),date:TODAY,meal:"Lunch",name:"Odd entry",foodId:"my-protein-bar",qty:X("qty"),qtyTxt:"1 bar",kcal:100,p:1,c:1,f:1,fib:0,ts:5});
       s.favs=[{id:X("fav id"),name:"Odd fav",entries:[{name:"a",kcal:10,p:1,c:1,f:1}]}];
       s.foods.push({id:"odd-food",name:"Odd food",unit:"g",kcal:X("food kcal"),p:X("food p"),c:1,f:1,fib:0,src:"label"});
+      s.works[TODAY+"_A"]={date:TODAY,kind:"A",done:true,minutes:X("minutes"),sets:{}};s.mj[TODAY]={dose:X("dose"),site:"Belly",ts:1};s.goal=X("goal");
       s.adj=[{from:"2026-12-01",kcal:X("adj")},{from:"2026-12-02",kcal:"-200"}];
       const{ctx,page,problems}=await open(browser,srv.url);
       try{await go(page,"more");
@@ -45,6 +46,7 @@ test("19 Dec bug check fixes",{skip:pw?false:"Playwright is not installed (npm i
         assert.equal(await page.locator(".favrow",{hasText:"Odd fav"}).count(),1,"favourite listed");
         await page.evaluate(()=>document.querySelectorAll(".sheet").forEach(s=>s.remove()));
         await go(page,"more");assert.match(await page.locator("#myFoods").innerText(),/Odd food/);
+        for(const t of["train","today"]){await go(page,t);await page.waitForTimeout(50)}
         await go(page,"trends");const tg=await page.locator("#tgCard").innerText();
         assert.doesNotMatch(tg,/\d-200/,"adjustment is added, not glued on: "+tg);
         assert.equal(await page.evaluate(()=>window.PWN),undefined,"no code ran");

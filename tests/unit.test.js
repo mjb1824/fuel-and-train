@@ -201,3 +201,15 @@ test("a calorie adjustment saved as text is added as a number (bug check 21 Dec)
   assert.equal(a.S().bad.adj.length,2,"the original is kept aside");
   eq(a.repair({adj:[{from:"2026-12-01",kcal:"150"}]}).adj,[{from:"2026-12-01",kcal:150}]); // snapshots and Restore use the same repair
 });
+
+test("repair: numbers stay numbers, broken items are set aside, and nothing set aside is overwritten",()=>{
+  const a=loadApp(),x="<img src=x onerror=1>",d="2026-12-16";
+  const r=a.repair({works:{[d+"_A"]:{date:d,kind:"A",minutes:x},[d+"_B"]:{date:d,kind:"B",minutes:"40"}},mj:{[d]:{dose:x,site:"Belly"},"2026-12-09":{dose:"5"},[x]:{dose:5}},
+    goal:x,log:[{id:"l",date:d,mult:"2"}],workx:{[d]:{acts:[["A",x]],ex:{A:[["Row","20",x,10]],B:"x"}},"2026-12-17":{acts:{}}},foods:[null,{id:"f",name:"ok"}],kitchen:{at:1,items:[null,{name:"eggs"}]},bad:{goal:"older"}});
+  assert.equal(r.works[d+"_A"].minutes,null);assert.equal(r.works[d+"_B"].minutes,40);
+  eq(Object.keys(r.mj).sort(),["2026-12-09",d]);assert.equal(r.mj[d].dose,null);assert.equal(r.mj["2026-12-09"].dose,5);
+  assert.equal(r.goal,null);assert.equal(r.log[0].mult,2);assert.equal(r.workx[d].acts[0][1],30);eq(r.workx[d].ex,{A:[["Row",20,3,10]]});assert.equal(r.workx["2026-12-17"].acts,undefined);
+  eq(r.foods.map(f=>f.id),["f"]);eq(r.kitchen.items,[{name:"eggs"}]);
+  assert.equal(r.bad.goal,"older");assert.equal(r.bad["goal#2"],x);assert.equal(r.bad["minutes."+d+"_A"],x);
+  const good=seedBackup();eq(a.repair(JSON.parse(JSON.stringify(good))).works,good.works);assert.equal(a.repair(JSON.parse(JSON.stringify(good))).bad,undefined,"healthy data is untouched");
+});

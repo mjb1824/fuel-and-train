@@ -45,7 +45,9 @@ test("bug check 17 Dec fixes",{skip:pw?false:"Playwright is not installed (npm i
       try{await tab(page,"train");await page.click('[data-tg="A"]');await page.locator('select[data-f="reps"]').first().selectOption("10");
         assert.equal(await page.locator(".dn").isChecked(),true);
         await page.locator(".dn").uncheck();
-        const w=Object.values((await S(page)).works).find(w=>w.kind==="A");assert.equal(w.done,false);assert.ok(w.sets)}finally{await ctx.close()}});
+        const w=Object.values((await S(page)).works).find(w=>w.kind==="A");assert.equal(w.done,false);assert.ok(w.sets);
+        await page.locator('select[data-f="reps"]').nth(1).selectOption("9");
+        assert.equal(await page.locator(".dn").isChecked(),false,"stays unticked while you log more")}finally{await ctx.close()}});
     await t.test("Restore brings back My kitchen, and the same file can be picked again",async()=>{
       const seed=seedBackup("2026-12-16");seed.kitchen={items:[{name:"eggs",qty:"10",place:"Fridge"}],at:Date.parse("2026-12-16T10:00:00Z")};
       const buf=Buffer.from(JSON.stringify({app:"fuel-train",version:2,...seed}));

@@ -27,7 +27,7 @@ function seedBackup(today="2026-12-16",days=28){
   return{app:"fuel-train",version:2,exportedAt:"2026-12-16T10:00:00.000Z",
     planx:{},planw:{},workx:{},workw:{},log,works,days:dayso,body,waist,checks,
     foods:[{id:"my-protein-bar",name:"Protein bar",unit:"serving",serving:"bar",kcal:200,p:20,c:18,f:7,fib:3,src:"label"}],
-    favs:[],shop:{},shopx:{},recent:[],barcodes:{},ai:{},backupAt:null,mj,adj:[],goal:-0.5};
+    favs:[],shop:{},shopx:{},recent:["my-protein-bar"],barcodes:{},ai:{"2026-11":{usd:0.41,n:23,food:{usd:0.05,n:19}},"2026-12":{usd:0.18,n:11,food:{usd:0.02,n:9}}},backupAt:null,mj,adj:[],goal:-0.5,foodModel:"claude-haiku-5-5"};
 }
 // Things a broken or hand-edited backup can contain.
 const CORRUPT={

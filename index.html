@@ -216,10 +216,10 @@ body:not(.vkopen):has(.sheet) .toast.ut{top:max(8px,env(safe-area-inset-top));bo
   <div class="card" id="aiCard"></div>
   <div class="card" id="pushCard" hidden></div>
   <div class="card" id="kbCard"></div>
-  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
+  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note" id="snapInfo"></p><button id="snapsBtn" style="width:100%;margin-top:8px">Daily snapshots</button><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 23 · bug fixes: the app moves to the new day after midnight on every tab, Restore brings back My kitchen, and odd saved values no longer break a tab. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 27 · daily snapshots: go back to any of the last 14 days from Backup. Things you often eat are one tap away, and foods remember your last amount. The app moves to the new day after midnight on every tab, and restoring a backup is more complete and safer. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -234,8 +234,8 @@ body:not(.vkopen):has(.sheet) .toast.ut{top:max(8px,env(safe-area-inset-top));bo
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=23"></script>
-<script src="quotes.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="data.js?v=27"></script>
+<script src="quotes.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

@@ -173,3 +173,21 @@ test("single odd values are set aside so no tab breaks (bug check 17 Dec)",()=>{
   assert.equal(a.goalOf(d),a.get("TYPES")[a.dtype(d)][1]-100);
   eq(Object.keys(S.bad).sort(),["acts."+d,"adj","favs","type."+d,"works."+d+"_zumba"].sort());
 });
+
+test("damaged data is repaired into a fresh copy, and daily snapshots keep the newest 14 days",()=>{
+  const a=loadApp();
+  const x=a.repair({log:[null,{id:"a"}],works:[],goal:1});
+  assert.equal(x.log.length,1);assert.deepEqual(x.bad.log,[null]);assert.deepEqual(x.bad.works,[]);assert.equal(x.goal,1);
+  const y=a.repair(null),z=a.repair("nope");y.log.push({id:"b"});y.body.x=1;
+  assert.equal(z.log.length,0,"repaired states never share arrays");assert.deepEqual(z.body,{});
+  const days=Array.from({length:17},(_,i)=>"2026-12-"+String(i+1).padStart(2,"0"));
+  assert.deepEqual([...a.snapOld([...days,"undo"])],["2026-12-03","2026-12-02","2026-12-01"]);
+  assert.deepEqual([...a.snapOld(days.slice(0,14))],[]);
+  const undos=[5,40,7,1000,12,300].map(n=>"undo-"+n);
+  assert.deepEqual([...a.snapOld(undos)],["undo-5"],"keeps the 5 newest undo copies, by time not text");
+  const ai={"2026-12":{usd:0.5,n:10}};
+  a.aiMerge(ai,{"2026-12":{usd:0.2,n:4},"2026-11":{usd:"x",n:3},"2026-10":{usd:0.3,n:5,food:{usd:0.1,n:2},junk:{n:1}},"bad":{usd:1,n:1}});
+  assert.deepEqual(JSON.parse(JSON.stringify(ai)),{"2026-12":{usd:0.5,n:10},"2026-10":{usd:0.3,n:5,food:{usd:0.1,n:2}}});
+  a.aiMerge(ai,null);a.aiMerge(ai,{"2026-12":{usd:0.9,n:12}});assert.equal(ai["2026-12"].n,12);
+  assert.equal(a.hasData(a.repair({})),false);assert.equal(a.hasData(a.repair({body:{"2026-12-01":90}})),true);
+});

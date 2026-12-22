@@ -15,5 +15,6 @@ A personal workout, meal-plan and food-tracking web app. Install on iPhone: open
 - `tests/again.test.js`: the one-tap "Often" and "Recent" rows in Foods and the remembered amount per food, in the code and at iPhone size.
 - `tests/smoke.test.js`: opens every tab at iPhone size with empty, realistic and damaged data and fails on any error; then exports a backup and restores it on an empty phone. Set `FT_SHOTS=folder` to save screenshots.
 - `tests/fixes.test.js`: the bugs from the 17 Dec 2026 bug check stay fixed (new day after midnight on every tab, Restore of My kitchen, no NaN meal totals, no negative quick add, Done can be unticked).
+- `tests/safety.test.js`: a booby-trapped backup restores as plain data and never runs code, and Train shows "Clear what's logged" after the first set.
 
 GitHub runs the same tests (Chromium and WebKit) on every pull request. Add a test with every change.

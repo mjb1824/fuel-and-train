@@ -7,12 +7,14 @@ const addDays=(d,n)=>{const x=parse(d);x.setDate(x.getDate()+n);return iso(x)};
 const r0=n=>Math.round(n||0),r1=n=>Math.round((n||0)*10)/10;
 const MEALS=["Breakfast","Lunch","Dinner","Snacks"];
 const COL={A:"var(--red)",B:"#f07a3a",C:"var(--pro)",walk:"var(--fib)",incline:"var(--carb)",yoga:"var(--fat)",padel:"var(--teal)"};
-const KEY="fueltrain-v1",KKEY="fueltrain-claude-key",MODEL="claude-opus-5-5";
+const KEY="fueltrain-v1",KKEY="fueltrain-claude-key",MODEL="claude-opus-5-6";
 /* $ per million tokens: input, output, cache read (cache writes are 1.25× input) */
-const PRICE={"claude-opus-5-5":[4,20,.2],"claude-sonnet-5-5":[2,10,.1],"claude-haiku-5-5":[.1,.5,.01]};
+const PRICE={"claude-opus-5-6":[4,20,.2],"claude-sonnet-5-6":[2,10,.1],"claude-haiku-5-5":[.1,.5,.01]};
 /* Model for food logging, label reading and My kitchen. The coach keeps MODEL. */
-const FOOD_MODELS=[["claude-haiku-5-5","Haiku 5.5","cheapest, ~0.2¢"],["claude-sonnet-5-5","Sonnet 5.5","~3¢"],["claude-opus-5-5","Opus 5.5","most careful, ~6¢"]];
-const foodModel=()=>FOOD_MODELS.some(m=>m[0]===S.foodModel)?S.foodModel:FOOD_MODELS[0][0];
+const FOOD_MODELS=[["claude-haiku-5-5","Haiku 5.5","cheapest, ~0.2¢"],["claude-sonnet-5-6","Sonnet 5.6","~3¢"],["claude-opus-5-6","Opus 5.6","most careful, ~6¢"]];
+// Your choice is kept by family (haiku, sonnet, opus), so it survives a move to a newer version.
+const family=id=>String(id||"").split("-")[1];
+const foodModel=()=>(FOOD_MODELS.find(m=>family(m[0])===family(S.foodModel))||FOOD_MODELS[0])[0];
 const MK=["kcal","p","c","f","fib"];
 const P_MIN=170,P_MAX=190; // protein target, g/day: reach 170, up to 190 is fine
 
@@ -26,16 +28,18 @@ S=Object.assign({},S0,S||{});
 {const bad=(k,v)=>{if(v!=null)(S.bad=S.bad&&typeof S.bad==="object"?S.bad:{})[k]=v};
  for(const k in S0){const z=S0[k];if(z===null)continue;const v=S[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);S[k]=Array.isArray(z)?[]:{}}}
  const bl=S.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);S.log=S.log.filter(e=>e&&typeof e==="object")}}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}if(typeof pushSync==="function")pushSync()};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}pushSync()};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const allFoods=()=>[...S.foods,...FOODS.filter(f=>!S.foods.some(x=>x.id===f.id))];
 const foodById=()=>Object.fromEntries(allFoods().map(f=>[f.id,f]));
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const getKey=()=>{try{return localStorage.getItem(KKEY)||""}catch(e){return ""}};
 /* Claude and voice through the Fuel & Train Worker: the API key lives in Cloudflare, not on the phone.
    Only devices marked "owner" on the server may use it. */
 const AIK="fueltrain-ai";
-const aiRem=()=>{try{return JSON.parse(localStorage.getItem(AIK)||"null")||{}}catch(e){return{}}};
+const aiRem=()=>lsGet(AIK)||{};
 const hasAI=()=>!!getKey()||!!aiRem().claude;
 const aiH=c=>({"x-device":c.id,"x-secret":c.secret});
 let aiChecking=null;
@@ -44,13 +48,13 @@ function aiStatus(force){const c=pushCfg();if(!c||!c.id||!PUSH_URL)return Promis
   return aiChecking=(async()=>{try{const r=await fetch(PUSH_URL+"/ai-status",{method:"POST",headers:aiH(c)});const j=await r.json().catch(()=>({}));
     if(r.status>=500&&!j.error)return;
     const v={owner:r.ok,claude:!!(r.ok&&j.claude),voice:!!(r.ok&&j.voice),at:Date.now()},o=aiRem();
-    try{localStorage.setItem(AIK,JSON.stringify(v))}catch(e){}
+    lsSet(AIK,v);
     if(o.owner!==v.owner||o.claude!==v.claude||o.voice!==v.voice)render()}catch(e){}finally{aiChecking=null}})()}
 
 /* ---------- reminders (Web Push via the Fuel & Train Worker; only counts leave the phone) ---------- */
 const PUSH_URL="https://fuel-train-push.fueltrain-sanudp.workers.dev",VAPID_PUB="BDyMz4VMtpXkKM8gv062TQnPScN_Ef2ZJgmbCFIGnnN_OtyBYG3N3aHhqa_TLNjKxVlUSGrAUM7pjbrxTdMR8zU",PKEY="fueltrain-push";
-const pushCfg=()=>{try{return JSON.parse(localStorage.getItem(PKEY)||"null")}catch(e){return null}};
-const pushSet=c=>{try{c?localStorage.setItem(PKEY,JSON.stringify(c)):localStorage.removeItem(PKEY)}catch(e){}};
+const pushCfg=()=>lsGet(PKEY);
+const pushSet=c=>lsSet(PKEY,c);
 const pushOK=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
 const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>"abcdefghijklmnopqrstuvwxyz0123456789"[b%36]).join("");
 const tzName=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||"Asia/Jerusalem"}catch(e){return "Asia/Jerusalem"}};
@@ -108,7 +112,9 @@ let tab="today";
 const D=()=>iso(cur);
 const dayO=d=>S.days[d]||{};
 const dtype=d=>dayO(d).type||(dayO(d).padel?"very":DAYS[parse(d).getDay()].t);
-const entries=d=>S.log.filter(e=>e.date===d);
+// The log grouped by day. Entries never change day in place, so it only needs regrouping when one is added or removed.
+let byDay=null,byLog=null,byLen=-1;
+const entries=d=>{if(byLog!==S.log||byLen!==S.log.length){byDay=new Map();for(const e of S.log){const a=byDay.get(e.date);a?a.push(e):byDay.set(e.date,[e])}byLog=S.log;byLen=S.log.length}return byDay.get(d)||[]};
 // Calorie target = plan target for the day type + any adjustment applied from a date onwards (Trends → Calorie targets).
 const adjOf=d=>{let a=0;for(const x of S.adj||[])if(x.from<=d)a=x.kcal;return a};
 const goalOf=d=>TYPES[dtype(d)][1]+adjOf(d);
@@ -123,7 +129,7 @@ let undoEl=null,undoT=0;
 function undoable(t,back){if(undoEl)undoEl.remove();clearTimeout(undoT);
   const el=document.createElement("div");el.className="toast ut";el.setAttribute("role","status");el.innerHTML='<span></span><button type="button">Undo</button>';el.firstChild.textContent=t;
   const end=()=>{clearTimeout(undoT);el.remove();if(undoEl===el)undoEl=null};
-  el.querySelector("button").onclick=async()=>{end();if(typeof vkClose==="function")vkClose();try{const ok=await back();save();render();toast(ok===false?"Not put back: you changed it again after deleting, so that version is kept.":"Put back",ok===false?3500:1800)}catch(e){toast("Couldn't undo that",2500)}};
+  el.querySelector("button").onclick=async()=>{end();vkClose();try{const ok=await back();save();render();toast(ok===false?"Not put back: you changed it again after deleting, so that version is kept.":"Put back",ok===false?3500:1800)}catch(e){toast("Couldn't undo that",2500)}};
   document.body.appendChild(el);undoEl=el;undoT=setTimeout(end,6000)}
 const workKey=d=>parse(d).getDay()+"_"+weekOf(parse(d));
 const workOver=d=>S.workx[d]||S.workw[workKey(d)]||null;
@@ -153,7 +159,6 @@ function planState(d,P){
 /* ---------- header & nav ---------- */
 // Kind of day for the header colour: padel day, training day or recovery day (from the plan, edits included).
 function dayKind(d,P){if(P.acts.some(a=>a[0]==="padel"&&!/optional/i.test(a[2]||"")))return["padel","Padel day"];return dtype(d)==="rec"?["rec","Recovery day"]:["train","Training day"]}
-const actShort=([k,m,l])=>(l||PROG[k].n).split(/ \(| ·/)[0];
 function header(){
   const d=D(),P=planOf(d),[kind,label]=dayKind(d,P),today=d===iso(new Date());
   document.querySelector("header").className="k-"+kind+(scrollY>40?" sc":"");
@@ -193,7 +198,7 @@ function md(t){
 }
 
 /* ---------- ring ---------- */
-function ringHTML(d,compact){
+function ringHTML(d){
   const t=tot(d),goal=goalOf(d),left=goal-t.kcal,pct=Math.min(1,t.kcal/goal),R_=54,L=2*Math.PI*R_,over=left<0;
   const carbT=Math.round((goal-(P_MIN+P_MAX)/2*4-85*9)/4);
   const M=[["Protein","p",P_MIN,P_MAX,"var(--pro)"],["Carbs","c",null,carbT,"var(--carb)"],["Fat","f",70,100,"var(--fat)"],["Fiber","fib",30,38,"var(--fib)"]];
@@ -222,6 +227,7 @@ async function claude({system,messages,schema,effort,max,signal,model,cache,kind
     throw new Error(r.status===401?(key?"Claude rejected the API key. Check it in More → Claude.":"Claude rejected the key saved in Cloudflare. Replace it there (More → Claude has the steps)."):/credit|balance|billing/i.test(m)?"Your Anthropic account is out of credit. Add credit at console.anthropic.com.":r.status===429?"Too many requests right now. Wait a minute and try again.":r.status>=500?"Claude is busy right now. Try again in a minute.":"Claude could not do that: "+m)}
   track(j.usage,body.model,kind);
   if(j.stop_reason==="refusal")throw new Error("Claude declined this request. Try describing it differently.");
+  if(j.stop_reason==="schema_enforcement_failed")throw new Error("Claude's answer could not be read. Try again.");
   if(j.stop_reason==="max_tokens")throw new Error("Claude's answer was cut off. Try a shorter request.");
   const text=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
   let data=null;if(schema){try{data=JSON.parse(text)}catch(e){throw new Error("Claude's answer could not be read. Try again.")}}
@@ -237,7 +243,7 @@ function aiError(e){if(!e)return;if(e.message==="nokey")return needKey();if(e.na
 
 /* photo capture: shrink on the phone before sending */
 function pickPhoto(side){return new Promise((ok,no)=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.style.display="none";document.body.appendChild(i);
-  i.onchange=()=>{const f=i.files[0];i.remove();if(!f)return no(new Error("none"));shrink(f,side||1568).then(ok,no)};i.click()})}
+  i.onchange=()=>{const f=i.files[0];i.remove();if(!f)return no(new Error("none"));shrink(f,side||1568).then(ok,no)};i.oncancel=()=>{i.remove();no(new Error("none"))};i.click()})}
 async function shrink(file,maxSide){
   const url=URL.createObjectURL(file);
   try{const img=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error("That photo could not be opened."));im.src=url});
@@ -274,8 +280,8 @@ function coachContext(n){
 
 /* ---------- Apple Health steps (an iPhone Shortcut sends the count to the Worker) ---------- */
 const HKK="fueltrain-hk";
-const hkCfg=()=>{try{return JSON.parse(localStorage.getItem(HKK)||"null")||{}}catch(e){return{}}};
-const hkSet=c=>{try{localStorage.setItem(HKK,JSON.stringify(c))}catch(e){}};
+const hkCfg=()=>lsGet(HKK)||{};
+const hkSet=c=>lsSet(HKK,c);
 let stepsAt=0;
 async function stepsPull(force){const c=pushCfg(),hk=hkCfg();if(!c||!c.id||!hk.key||!PUSH_URL)return;if(!force&&Date.now()-stepsAt<6e4)return;stepsAt=Date.now();
   try{const r=await pushPost("/steps-get",{device:c.id,secret:c.secret});if(!r.ok)return;const j=await r.json();let ch=false;
@@ -335,8 +341,8 @@ function listen(title){return new Promise(resolve=>{
     rec.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());if(done)return;
       T.textContent="Turning your voice into text…";h.querySelector("#liStop").classList.remove("on");h.querySelector("#liGo").disabled=true;
       try{const blob=new Blob(chunks,{type:rec.mimeType||mt||"audio/mp4"});if(Date.now()-t0<600||!blob.size)throw new Error("short");
-        const ab=await blob.arrayBuffer(),AC=window.AudioContext||window.webkitAudioContext,ac=new AC();
-        let buf;try{buf=await new Promise((ok,no)=>{const p=ac.decodeAudioData(ab,ok,no);if(p&&p.then)p.then(ok,no)})}finally{try{ac.close()}catch(e){}}
+        const ab=await blob.arrayBuffer(),ac=new AudioContext();
+        let buf;try{buf=await ac.decodeAudioData(ab)}finally{try{ac.close()}catch(e){}}
         const c=pushCfg(),r=await fetch(PUSH_URL+"/transcribe",{method:"POST",headers:{"content-type":"text/plain",...aiH(c)},body:wavB64(buf)});
         const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"server "+r.status);
         if(!j.text){toast("I didn't catch anything. Try again a bit closer to the phone.",3500);return end("")}
@@ -451,7 +457,7 @@ function logSheet(){
   <button class="${v?"":"pri"}" id="lgGo" style="width:100%;margin-top:8px">Send to Claude</button>${has?"":'<p class="note">Claude needs to be connected first: More → Claude.</p>'}
   <div class="lgrid"><button data-l="photo">${CAM}<span>Meal photo</span></button><button data-l="label">${CAM}<span>Label photo</span></button><button data-l="scan"><b>▥</b><span>Barcode</span></button>
   <button data-l="search"><b>⌕</b><span>Search foods</span></button><button data-l="meal"><b>★</b><span>Favourites & recipes</span></button><button data-l="quick"><b>+</b><span>Quick add kcal</span></button></div>`);
-  const ta=h.q("#lgT"),close=()=>{if(typeof vkClose==="function")vkClose();dropOverlay(h)};
+  const ta=h.q("#lgT"),close=()=>{vkClose();dropOverlay(h)};
   h.q("#lgGo").onclick=()=>{const t=ta.value.trim();if(!t)return toast("Type what you ate or did");close();tellClaude(t)};
   if(h.q("#lgMic"))h.q("#lgMic").onclick=async()=>{if(!hasAI())return needKey();const typed=ta.value.trim(),t=await listen();if(!t)return;close();tellClaude((typed?typed+" ":"")+t,null,t)};
   h.querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{const l=b.dataset.l,t=ta.value.trim();
@@ -472,7 +478,7 @@ function today(){
   if(S.log.length>10&&(!S.backupAt||Date.now()-S.backupAt>7*864e5))ban.push(`<div class="banner"><span>Your log is only on this phone. Last backup: ${S.backupAt?new Date(S.backupAt).toLocaleDateString():"never"}.</span><button class="sm" data-b="backup">Back up</button></div>`);
   $("tBanner").innerHTML=ban.join("");
   $("tBanner").querySelectorAll("[data-b]").forEach(b=>b.onclick=()=>b.dataset.b==="check"?go("coach"):b.dataset.b==="mj"?mjSheet(d):$("exp").click());
-  $("tSummary").innerHTML=ringHTML(d,false);
+  $("tSummary").innerHTML=ringHTML(d);
   const added=Object.values(S.works).filter(w=>w.date===d&&w.done&&!P.acts.some(a=>a[0]===w.kind)).map(w=>[w.kind,w.minutes||0,null,true]);
   $("tWork").innerHTML=[...P.acts,...added].map(([k,min,label,extra])=>{const w=S.works[d+"_"+k],pr=PROG[k],n=pr.ex&&!extra?exOf(d,k).length:0;
     return `<div class="wrow"><span class="dot" style="background:${COL[k]}"></span><b>${esc(label||pr.n)}</b>${extra?'<span class="tag ai">added</span>':""}${w&&w.done?'<span class="tag ok">done</span>':""}<span class="note">${n?n+" exercises · ":""}${min} min</span></div>`}).join("")+
@@ -501,7 +507,7 @@ function addWorkout(d){
   h.q("#awM").value=defMin(k);
   h.querySelectorAll("#awK [data-k]").forEach(b=>b.onclick=()=>{k=b.dataset.k;h.querySelectorAll("#awK [data-k]").forEach(x=>x.classList.toggle("on",x===b));h.q("#awM").value=defMin(k)});
   h.q("#awGo").onclick=()=>{const m=+h.q("#awM").value||0,w=S.works[d+"_"+k]||{};S.works[d+"_"+k]={...w,date:d,kind:k,done:true,minutes:m,ts:Date.now()};
-    if(typeof vkClose==="function")vkClose();save();dropOverlay(h);toast(PROG[k].ex?"Added. Log your sets in Train":"Added "+PROG[k].n.replace(/ ·.*$/,""),2400);render()};
+    vkClose();save();dropOverlay(h);toast(PROG[k].ex?"Added. Log your sets in Train":"Added "+PROG[k].n.replace(/ ·.*$/,""),2400);render()};
 }
 
 /* ---------- edit the day's workouts ---------- */
@@ -530,7 +536,7 @@ function workEdit(d){
   h.q("#woGo").onclick=()=>{read();const used={};for(const[k]of acts)if(ex[k])used[k]=ex[k].filter(e=>String(e[0]).trim()).map(e=>[String(e[0]).trim(),+e[1]||0,Math.max(1,Math.min(4,+e[2]||3)),+e[3]||10]);
     const o={acts,ex:used};
     if(h.q("#woW").checked){S.workw[workKey(d)]=o;delete S.workx[d]}else S.workx[d]=o;
-    if(typeof vkClose==="function")vkClose();save();dropOverlay(h);toast("Workouts saved");render()};
+    vkClose();save();dropOverlay(h);toast("Workouts saved");render()};
   if(h.q("#woReset"))h.q("#woReset").onclick=()=>{const day=!!S.workx[d];delete S.workx[d];if(!day||(S.workw[workKey(d)]&&confirm("Also stop using your version on every "+wname+"?")))delete S.workw[workKey(d)];save();dropOverlay(h);toast("Back to the plan");render()};
 }
 
@@ -544,7 +550,7 @@ function ingUI(h,pre,items,onChange){
     L.querySelectorAll("[data-rm]").forEach(x=>x.onclick=()=>{items.splice(+x.dataset.rm,1);draw();onChange()})};
   q.oninput=()=>{const s=q.value.trim().toLowerCase();if(!s){res.hidden=true;return}const fs=allFoods().filter(f=>f.name.toLowerCase().includes(s)).slice(0,8);res.hidden=false;
     res.innerHTML=fs.map(f=>`<button data-add="${esc(f.id)}">${esc(f.name)}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||'<p class="note" style="padding:8px">No match. Add it in More → My foods.</p>';
-    res.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const f=by[b.dataset.add];items.push([f.id,f.unit==="g"?(f.servingG||100):1]);q.value="";res.hidden=true;draw();onChange();if(typeof vkClose==="function")vkClose()})};
+    res.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const f=by[b.dataset.add];items.push([f.id,f.unit==="g"?(f.servingG||100):1]);q.value="";res.hidden=true;draw();onChange();vkClose()})};
   draw();return{draw};
 }
 
@@ -594,7 +600,7 @@ function mealEdit(d,i){
 
 /* ---------- food ---------- */
 function food(){
-  const d=D();$("fRing").innerHTML=ringHTML(d,false);
+  const d=D();$("fRing").innerHTML=ringHTML(d);
   const y=addDays(d,-1);
   $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+e.kcal,0),p=es.reduce((a,e)=>a+e.p,0),ye=entries(y).filter(e=>e.meal===m);
     return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
@@ -621,8 +627,8 @@ function kitchenCard(){const el=$("kitchen");if(!el)return;const it=kitchenList(
   ${it.length?PLACES.map(p=>{const x=it.map((v,i)=>({...v,i})).filter(v=>v.place===p);return x.length?`<h3 style="margin-top:12px">${p}</h3><div class="kit">${x.map(v=>`<span class="kchip">${esc(v.name)}${v.qty?` <small>${esc(v.qty)}</small>`:""}<button data-kx="${v.i}" aria-label="Remove ${esc(v.name)}">×</button></span>`).join("")}</div>`:""}).join(""):""}`;
   if($("kSpeak"))$("kSpeak").onclick=async()=>{if(!hasAI())return needKey();const t=await listen("What did you buy or use up?");if(t)kitchenUpdate(t,null,t)};
   $("kPhoto").onclick=async()=>{if(!hasAI())return needKey();try{const img=await pickPhoto();kitchenUpdate($("kText").value.trim(),img)}catch(e){if(e.message!=="none")toast(e.message)}};
-  $("kGo").onclick=()=>{const t=$("kText").value.trim();if(!t)return toast("Type what you bought or used up");if(typeof vkClose==="function")vkClose();kitchenUpdate(t)};
-  el.querySelectorAll("[data-kx]").forEach(b=>b.onclick=()=>{if(typeof vkClose==="function")vkClose();const old=S.kitchen,l=[...kitchenList()],i=+b.dataset.kx,it=l[i];if(!it)return;l.splice(i,1);const now=S.kitchen={items:l,at:Date.now()};save();render();
+  $("kGo").onclick=()=>{const t=$("kText").value.trim();if(!t)return toast("Type what you bought or used up");vkClose();kitchenUpdate(t)};
+  el.querySelectorAll("[data-kx]").forEach(b=>b.onclick=()=>{vkClose();const old=S.kitchen,l=[...kitchenList()],i=+b.dataset.kx,it=l[i];if(!it)return;l.splice(i,1);const now=S.kitchen={items:l,at:Date.now()};save();render();
     undoable("Removed "+(it.name||"the item"),()=>{if(S.kitchen===now)S.kitchen=old;else if(!kitchenList().some(v=>v&&String(v.name).toLowerCase()===String(it.name).toLowerCase())){const k=[...kitchenList()];k.splice(Math.min(i,k.length),0,it);S.kitchen={...S.kitchen,items:k}}})});
 }
 async function kitchenUpdate(text,img,said){
@@ -791,9 +797,9 @@ function bodyCard(){const d=D(),o=dayO(d);
 $("saveBody").onclick=()=>{const s=$("steps").value,w=$("weight").value,wa=$("waist").value;{const o={...dayO(D())};if(s!==""){if(+s!==o.steps)o.stepsSrc="manual";o.steps=+s}else{delete o.steps;delete o.stepsSrc}S.days[D()]=o}if(w!=="")S.body[D()]=+w;else delete S.body[D()];if(wa!=="")S.waist[D()]=+wa;else delete S.waist[D()];save();toast("Saved");render()};
 /* rest timer */
 let restT=null,restEnd=0,actx=null;
-function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.35)}catch(e){}}
+function beep(){try{actx=actx||new AudioContext();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.value=.2;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.35)}catch(e){}}
 function rest(sec){
-  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}
+  try{actx=actx||new AudioContext();actx.resume&&actx.resume()}catch(e){}
   restEnd=Date.now()+sec*1000;clearInterval(restT);
   let el=$("restPill");if(!el){el=document.createElement("div");el.id="restPill";el.className="rest";document.body.appendChild(el)}
   const tick=()=>{const s=Math.max(0,Math.ceil((restEnd-Date.now())/1000));
@@ -821,7 +827,7 @@ function coach(){
   <button class="sm danger" id="ckClr" style="margin-top:4px" ${S.checks[d]?"":"hidden"}>Clear this check-in</button>`;
   const cur_={...c,side:[...(c.side||[])]};
   const ckSave=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),note:$("ckNote").value.trim(),ts:Date.now()};save();$("ckSaved").hidden=false;$("ckClr").hidden=false};
-  $("ckClr").onclick=()=>{if(typeof vkClose==="function")vkClose();const old=S.checks[d];if(!old)return;delete S.checks[d];save();render();undoable("Check-in cleared",()=>{const c=S.checks[d];if(c&&(["energy","hunger","pain","sleep","mood"].some(k=>c[k]!=null)||(c.side||[]).length||c.note||c.painWhere))return false;S.checks[d]=old})};
+  $("ckClr").onclick=()=>{vkClose();const old=S.checks[d];if(!old)return;delete S.checks[d];save();render();undoable("Check-in cleared",()=>{const c=S.checks[d];if(c&&(["energy","hunger","pain","sleep","mood"].some(k=>c[k]!=null)||(c.side||[]).length||c.note||c.painWhere))return false;S.checks[d]=old})};
   $("cCheck").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=k==="pain"?b.dataset.v:+b.dataset.v;cur_[k]=cur_[k]===v?undefined:v;$("cCheck").querySelectorAll(`[data-k="${k}"]`).forEach(x=>x.classList.toggle("on",(k==="pain"?x.dataset.v:+x.dataset.v)===cur_[k]));if(k==="pain")$("ckWhere").hidden=!cur_.pain||cur_.pain==="None";ckSave()});
   $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on");ckSave()});
   ["ckWhere","ckNote"].forEach(id=>{$(id).addEventListener("input",ckSave);$(id).addEventListener("change",ckSave)});
@@ -858,7 +864,7 @@ function mjSheet(date){
     <button class="pri" id="mjGo" style="width:100%;margin-top:12px">Save</button>${ex?'<button class="sm danger" id="mjDel" style="margin-top:10px">Delete this entry</button>':""}`);
   let dz=dose;h.querySelectorAll("[data-dz]").forEach(b=>b.onclick=()=>{dz=+b.dataset.dz;h.querySelectorAll("[data-dz]").forEach(x=>x.classList.toggle("on",x===b))});
   h.q("#mjGo").onclick=()=>{const dd=h.q("#mjD").value;if(!/^\d{4}-\d{2}-\d{2}$/.test(dd)||dd>iso(new Date()))return toast("Pick a date up to today");
-    if(dd!==date)delete S.mj[date];S.mj[dd]={dose:dz||null,site:h.q("#mjS").value,ts:Date.now()};if(typeof vkClose==="function")vkClose();save();dropOverlay(h);toast("Injection logged");render()};
+    if(dd!==date)delete S.mj[date];S.mj[dd]={dose:dz||null,site:h.q("#mjS").value,ts:Date.now()};vkClose();save();dropOverlay(h);toast("Injection logged");render()};
   if(h.q("#mjDel"))h.q("#mjDel").onclick=()=>{const old=S.mj[date];delete S.mj[date];save();dropOverlay(h);render();undoable("Injection entry deleted",()=>{if(!old||S.mj[date])return false;S.mj[date]=old})};
 }
 function mjInsight(){
@@ -897,7 +903,7 @@ Cover: how completely I've logged the last few days (say plainly if today or yes
 Bold the single most important thing to do next.`;
 async function makeReview(){
   if(reviewBusy||!hasAI())return;reviewBusy=true;reviewFailed=false;if(tab==="coach")render();
-  try{const sig=reviewSig(),{text}=await claude({system:COACH_SYS,messages:[{role:"user",content:`${coachContext(4)}\n\nMY REQUEST: ${REVIEW_Q}`}],effort:"medium",max:4000});
+  try{const sig=reviewSig(),{text}=await claude({system:COACH_SYS,messages:[{role:"user",content:`${coachContext(4)}\n\nMY REQUEST: ${REVIEW_Q}`}],effort:"medium",max:8000});
     S.review={d:iso(new Date()),sig,text,at:Date.now()};save()}
   catch(e){reviewFailed=true;if(e&&e.message!=="nokey")toast(e.message,3500)}
   finally{reviewBusy=false;if(tab==="coach")render()}}
@@ -906,10 +912,17 @@ async function coachAsk(q,{fresh,days}){
   if(coachBusy)return toast("Claude is still answering");
   if(fresh||!S.chat)S.chat={msgs:[],view:[]};
   const rv=S.review&&S.review.d===iso(new Date())?S.review.text:"";
-  const content=S.chat.msgs.length?q:`${coachContext(days||7)}${rv?`\n\nYOUR STATUS REVIEW FROM EARLIER TODAY:\n${rv}`:""}\n\nWHAT I SAY: ${q}`;
+  // A chat can run for days: when something was logged (or the day changed) since the last answer, send the newer log along.
+  const first=!S.chat.msgs.length,sig=reviewSig(),t=iso(new Date());
+  const content=first?`${coachContext(days||7)}${rv?`\n\nYOUR STATUS REVIEW FROM EARLIER TODAY:\n${rv}`:""}\n\nWHAT I SAY: ${q}`
+    :S.chat.sig!==sig?`MY LOG HAS CHANGED since my last message. Where it differs from what I sent before, use this:\n${coachContext(S.chat.d===t?3:7)}\n\nWHAT I SAY: ${q}`:q;
   S.chat.msgs.push({role:"user",content});S.chat.view.push({role:"user",text:q});coachBusy=true;
   if(tab!=="coach")go("coach");else render();
-  try{const{j,text}=await claude({system:COACH_SYS,messages:S.chat.msgs,effort:"medium"});S.chat.msgs.push({role:"assistant",content:j.content});S.chat.view.push({role:"assistant",text})}
+  // Only the text of earlier answers is kept: Claude's private thinking is tied to one exact prompt, model and account, so resending it could fail after an app update.
+  const plain=c=>typeof c==="string"?c:(c||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
+  try{const{text}=await claude({system:COACH_SYS,messages:S.chat.msgs.map(m=>({role:m.role,content:plain(m.content)})).filter(m=>m.content),effort:"medium",cache:true});
+    if(!text)throw new Error("Claude sent an empty answer. Try again.");
+    S.chat.msgs.push({role:"assistant",content:text});S.chat.sig=sig;S.chat.d=t;S.chat.view.push({role:"assistant",text})}
   catch(e){S.chat.msgs.pop();S.chat.view.pop();if(!S.chat.msgs.length)S.chat=null;aiError(e)}
   finally{coachBusy=false;save();if(tab==="coach")render()}
 }
@@ -1095,11 +1108,10 @@ $("phAdd").onclick=async()=>{try{const img=await pickPhoto();await idbDo("readwr
 /* ---------- more ---------- */
 function more(){
   const k=getKey(),m=S.ai[iso(new Date()).slice(0,7)],R=aiRem(),pc=pushCfg();aiStatus();
-  const fl=m&&m.food,use=`This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}.${fl&&fl.n?` Food logs: $${fl.usd.toFixed(2)} for ${fl.n}, about ${(fl.usd/fl.n*100).toFixed(1)}¢ each.`:""} Coach: Claude Opus 5.5.`,
+  const fl=m&&m.food,use=`This month: ${m?"$"+m.usd.toFixed(2)+" over "+m.n+" requests (estimate)":"no requests yet"}.${fl&&fl.n?` Food logs: $${fl.usd.toFixed(2)} for ${fl.n}, about ${(fl.usd/fl.n*100).toFixed(1)}¢ each.`:""} Coach: Claude ${FOOD_MODELS.find(m=>m[0]===MODEL)[1]}.`,
     fm=`<label class="note" for="foodModel" style="display:block;margin-top:10px">Model for food logging, labels and My kitchen (cost per photo)</label><div class="fixrow" style="margin-top:4px"><select id="foodModel">${FOOD_MODELS.map(([id,n,d])=>`<option value="${id}"${id===foodModel()?" selected":""}>${n} · ${d}</option>`).join("")}</select></div>`;
   const cfSteps=`<ol class="steps"><li>On console.anthropic.com: add credit, set a monthly limit, then API keys → Create key → Copy.</li><li>Go to <b>dash.cloudflare.com</b> → Workers &amp; Pages → <b>fuel-train-push</b> → Settings → Variables and Secrets → Add.</li><li>Type: <b>Secret</b>. Name: <b>ANTHROPIC_API_KEY</b>. Paste the key as the value, then Deploy.</li><li>Come back here and tap Check again.</li></ol>`;
-  if(!k&&R.claude){$("aiCard").innerHTML=`<h2>Claude</h2><p style="margin:0">Connected through your Cloudflare server ✓</p><p class="note">Nothing to enter on this phone. Voice: ${R.voice?"on":"not available"}. ${use}</p>${fm}<div class="mrow"><button class="sm" id="aiTest">Test</button></div>`;
-    $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}};}
+  if(!k&&R.claude){$("aiCard").innerHTML=`<h2>Claude</h2><p style="margin:0">Connected through your Cloudflare server ✓</p><p class="note">Nothing to enter on this phone. Voice: ${R.voice?"on":"not available"}. ${use}</p>${fm}<div class="mrow"><button class="sm" id="aiTest">Test</button></div>`;}
   else if(!k&&R.owner){$("aiCard").innerHTML=`<h2>Claude</h2><p class="note" style="margin-top:0">This phone is linked to your Cloudflare server. Put your Anthropic API key there once and you never have to enter it in the app:</p>${cfSteps}<button class="pri" id="aiRe" style="width:100%;margin-top:8px">Check again</button>
     <details style="margin-top:10px"><summary class="note">Or keep the key on this phone only</summary><div class="fixrow"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button id="aiPaste">Paste</button></div><button id="aiSave" style="width:100%;margin-top:8px">Save key on this phone</button></details>`;
     $("aiRe").onclick=async()=>{const b=busy("Checking…");await aiStatus(true);b.done();if(!aiRem().claude)toast("No key there yet. It can take a minute after you deploy.",3500)};}
@@ -1108,8 +1120,8 @@ function more(){
     <ol class="steps"><li>Go to <b>console.anthropic.com</b> and sign in (separate from your Claude app subscription).</li><li>Billing: add credit (for example $10) and set a monthly spending limit.</li><li>API keys → Create key, copy it.</li><li>Paste it here. It stays on this phone only; it is never in backups or on GitHub.</li></ol>
     <div class="fixrow"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…"><button id="aiPaste">Paste</button></div><button class="pri" id="aiSave" style="width:100%;margin-top:8px">Save key</button>
     ${pc&&pc.id?"":'<p class="note">Tip: turn on Reminders below first. Your phone can then use a key stored in Cloudflare, so you never enter it here.</p>'}`;
-  if(k){$("aiDel").onclick=()=>{if(!confirm("Remove the API key from this phone?"))return;try{localStorage.removeItem(KKEY)}catch(e){}render()};
-    $("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}}}
+  if(k){$("aiDel").onclick=()=>{if(!confirm("Remove the API key from this phone?"))return;try{localStorage.removeItem(KKEY)}catch(e){}render()};}
+  if($("aiTest"))$("aiTest").onclick=async()=>{const b=busy("Testing…");try{await claude({messages:[{role:"user",content:"Reply with the single word OK."}],effort:"low",max:2000,signal:b.signal});b.done();toast("Claude is connected")}catch(e){b.done();aiError(e)}};
   if($("foodModel"))$("foodModel").onchange=e=>{S.foodModel=e.target.value;save();toast("Food logging now uses "+FOOD_MODELS.find(x=>x[0]===e.target.value)[1])};
   if($("aiPaste"))$("aiPaste").onclick=async()=>{try{const t=((await navigator.clipboard.readText())||"").trim();if(!t)return toast("The clipboard is empty. Copy the key first.");$("aiKey").value=t;$("aiSave").click()}catch(e){toast("Couldn't read the clipboard. Allow pasting when iPhone asks.",3500)}};
   if($("aiSave"))$("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
@@ -1243,16 +1255,26 @@ function kbSettings(){const el=$("kbCard");if(!el)return;
   if(ch)save()})();
 
 /* ---------- render ---------- */
-function render(){header();({today,food,train:()=>{train();bodyCard()},coach,trends,more})[tab]()}
+let typing=false; // something typed and not saved yet
+document.addEventListener("input",e=>{if(e.target.matches(TXT))typing=true});
+const RESUME="fueltrain-resume",lsTake=k=>{try{const v=JSON.parse(sessionStorage.getItem(k)||"null");sessionStorage.removeItem(k);return v}catch(e){return null}};
+function render(){typing=false;header();({today,food,train:()=>{train();bodyCard()},coach,trends,more})[tab]()}
 {const q=new URLSearchParams(location.search).get("d");if(q&&/^\d{4}-\d{2}-\d{2}$/.test(q)){cur=parse(q);history.replaceState(null,"",location.pathname)}}
-render();pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
+{const r=lsTake(RESUME);if(r&&document.querySelector(`section[data-tab="${r.tab}"]`)){if(/^\d{4}-\d{2}-\d{2}$/.test(r.d))cur=parse(r.d);trainOpen=r.open||null;go(r.tab);scrollTo(0,r.y||0)}else render()}
+pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)stepsPull()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pushSync(0,true);else pushSync(1500)});
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=new Date();if(iso(t)!==D()&&tab==="today"){cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()}}});
 if("serviceWorker" in navigator){
   addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{}));
-  let reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(reloaded)return;reloaded=true;location.reload()});
+  // A new version has installed: reload into it, but never while you're in the middle of something, and come back to the same place.
+  if(navigator.serviceWorker.controller){let ready=false;
+    const busyNow=()=>typing||document.querySelector(".sheet,#vk,.toast.ut,body>input[type=file]")||restEnd>Date.now()||coachBusy||reviewBusy;
+    const swap=()=>{if(!ready||document.hidden)return;if(busyNow())return void setTimeout(swap,3000);
+      ready=false;try{sessionStorage.setItem(RESUME,JSON.stringify({tab,d:D(),open:trainOpen,y:scrollY}))}catch(e){}location.reload()};
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{ready=true;swap()});
+    document.addEventListener("visibilitychange",swap)}
 }
 $("upd").onclick=async()=>{toast("Updating…");try{const rs=await navigator.serviceWorker?.getRegistrations?.()||[];await Promise.all(rs.map(r=>r.unregister()));const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}location.replace(location.pathname+"?u="+Date.now())};
 /* iOS 26 home-screen bug (WebKit 301994): the page can lay out shorter than the screen, so fixed bars float above the bottom.
@@ -1274,5 +1296,5 @@ if(window.visualViewport)visualViewport.addEventListener("resize",later);
 nav.addEventListener("click",()=>setTimeout(fit,50));
 later()})();
 /* Test hook for tests/ (node): does nothing in the app, where FT_TEST is never defined. */
-if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses});
+if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{entries,foodModel,S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses});
 })();

@@ -160,3 +160,16 @@ test("seeded month: averages behave",()=>{
   const avg=full.reduce((x,d)=>x+a.tot(d).kcal,0)/full.length;assert.ok(avg>1500&&avg<3000,"avg "+avg);
   const w=a.weightRate();assert.ok(w.rate<0&&w.rate>-1,"rate "+w.rate);
 });
+
+test("the log grouped by day matches a plain filter after adds, deletes and undo",()=>{
+  const app=loadApp({now:"2026-12-16",data:seedBackup("2026-12-16")}),S=app.S();
+  const same=()=>{for(const d of["2026-12-16","2026-12-15","2026-12-01","2020-01-01"])assert.equal(JSON.stringify(app.entries(d)),JSON.stringify(S.log.filter(e=>e.date===d)),d)};
+  same();const e={id:"n1",date:"2026-12-15",meal:"Lunch",name:"x",kcal:100};
+  S.log.push(e);same();S.log=S.log.filter(x=>x!==e);same();S.log.splice(3,0,e);same();
+  e.kcal=250;assert.equal(app.entries("2026-12-15").find(x=>x.id==="n1").kcal,250);
+});
+test("your food model choice survives a new model version",()=>{
+  const pick=m=>loadApp({data:{foodModel:m}}).foodModel();
+  assert.equal(pick("claude-opus-5-5"),"claude-opus-5-6");assert.equal(pick("claude-sonnet-5-5"),"claude-sonnet-5-6");
+  assert.equal(pick("claude-haiku-5-5"),"claude-haiku-5-5");assert.equal(pick(undefined),"claude-haiku-5-5");assert.equal(pick("other"),"claude-haiku-5-5");
+});

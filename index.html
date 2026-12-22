@@ -87,6 +87,7 @@ nav button.on{color:var(--green)}
 .results button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:500;gap:8px;min-height:44px}
 .results button span{color:var(--mute);font-size:13px;white-space:nowrap}
 .results button.sel{background:var(--panel)}
+.results button{align-items:center}.results button .tag{flex:none}.results button.again div{min-width:0}.results button small{display:block;color:var(--mute);font-size:13px;font-weight:400;margin-top:2px}.results button .plus{flex:none;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-size:20px;font-weight:700;line-height:30px;text-align:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .preview{background:var(--panel);border-radius:10px;padding:10px;font-size:14px;margin:8px 0}
 input,textarea,select{touch-action:auto;-webkit-user-select:text;user-select:text}
@@ -147,6 +148,8 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 .toast.ut button{flex:none;min-height:44px;min-width:64px;background:none;border:0;color:var(--bg);font-weight:700;font-size:15px;text-decoration:underline;padding:0 12px}
 body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px))}
 .vkopen .toast.ut{bottom:calc(var(--vkh,300px) + 10px);z-index:90}
+/* With a sheet open (e.g. Add food), Undo sits at the top so it doesn't cover the list being tapped. */
+body:not(.vkopen):has(.sheet) .toast.ut{top:max(8px,env(safe-area-inset-top));bottom:auto!important;z-index:95}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 .talk{width:100%;min-height:64px;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}.talk span{font-size:24px}
 .listen{display:flex;align-items:flex-end}.listen>div{text-align:center;width:100%}.micbig{width:110px;height:110px;border-radius:50%;font-size:46px;margin:14px auto 6px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:2px solid var(--line)}
@@ -207,10 +210,10 @@ body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - va
   <div class="card" id="aiCard"></div>
   <div class="card" id="pushCard" hidden></div>
   <div class="card" id="kbCard"></div>
-  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
+  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note" id="snapInfo"></p><button id="snapsBtn" style="width:100%;margin-top:8px">Daily snapshots</button><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 22 · deleting something now shows an Undo button for a few seconds, so a slip of the finger costs nothing. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 28 · the app opens at once, even on a weak signal. The coach uses Claude Opus 5.6 and sees what you log during a chat. Updates still install by themselves when you open the app online, and wait until you finish what you are typing.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -225,8 +228,8 @@ body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - va
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=22"></script>
-<script src="quotes.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="data.js?v=28"></script>
+<script src="quotes.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

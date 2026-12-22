@@ -173,3 +173,56 @@ test("your food model choice survives a new model version",()=>{
   assert.equal(pick("claude-opus-5-5"),"claude-opus-5-6");assert.equal(pick("claude-sonnet-5-5"),"claude-sonnet-5-6");
   assert.equal(pick("claude-haiku-5-5"),"claude-haiku-5-5");assert.equal(pick(undefined),"claude-haiku-5-5");assert.equal(pick("other"),"claude-haiku-5-5");
 });
+
+test("single odd values are set aside so no tab breaks (bug check 17 Dec)",()=>{
+  const seed=seedBackup(),d="2026-12-16";
+  seed.days[d]={type:"bogus",steps:5000};seed.works[d+"_zumba"]={date:d,kind:"zumba",done:true};
+  seed.workx[d]={acts:[["A",55],["zumba",30]]};seed.adj=[null,{from:"2026-12-01",kcal:-100}];seed.favs=[{id:"f1",name:"broken"},{id:"f2",name:"ok",entries:[]}];
+  const a=loadApp({data:seed}),S=a.S();
+  eq(a.errors.map(e=>e.message),[]);
+  assert.equal(S.days[d].type,undefined);assert.equal(S.days[d].steps,5000);
+  assert.equal(S.works[d+"_zumba"],undefined);eq(S.workx[d].acts,[["A",55]]);
+  eq(S.adj,[{from:"2026-12-01",kcal:-100}]);eq(S.favs.map(f=>f.id),["f2"]);
+  assert.equal(a.goalOf(d),a.get("TYPES")[a.dtype(d)][1]-100);
+  eq(Object.keys(S.bad).sort(),["acts."+d,"adj","favs","type."+d,"works."+d+"_zumba"].sort());
+});
+
+test("damaged data is repaired into a fresh copy, and daily snapshots keep the newest 14 days",()=>{
+  const a=loadApp();
+  const x=a.repair({log:[null,{id:"a"}],works:[],goal:1});
+  assert.equal(x.log.length,1);assert.deepEqual(x.bad.log,[null]);assert.deepEqual(x.bad.works,[]);assert.equal(x.goal,1);
+  const y=a.repair(null),z=a.repair("nope");y.log.push({id:"b"});y.body.x=1;
+  assert.equal(z.log.length,0,"repaired states never share arrays");assert.deepEqual(z.body,{});
+  const days=Array.from({length:17},(_,i)=>"2026-12-"+String(i+1).padStart(2,"0"));
+  assert.deepEqual([...a.snapOld([...days,"undo"])],["2026-12-03","2026-12-02","2026-12-01"]);
+  assert.deepEqual([...a.snapOld(days.slice(0,14))],[]);
+  const undos=[5,40,7,1000,12,300].map(n=>"undo-"+n);
+  assert.deepEqual([...a.snapOld(undos)],["undo-5"],"keeps the 5 newest undo copies, by time not text");
+  const ai={"2026-12":{usd:0.5,n:10}};
+  a.aiMerge(ai,{"2026-12":{usd:0.2,n:4},"2026-11":{usd:"x",n:3},"2026-10":{usd:0.3,n:5,food:{usd:0.1,n:2},junk:{n:1}},"bad":{usd:1,n:1}});
+  assert.deepEqual(JSON.parse(JSON.stringify(ai)),{"2026-12":{usd:0.5,n:10},"2026-10":{usd:0.3,n:5,food:{usd:0.1,n:2}}});
+  a.aiMerge(ai,null);a.aiMerge(ai,{"2026-12":{usd:0.9,n:12}});assert.equal(ai["2026-12"].n,12);
+  assert.equal(a.hasData(a.repair({})),false);assert.equal(a.hasData(a.repair({body:{"2026-12-01":90}})),true);
+});
+
+test("a calorie adjustment saved as text is added as a number (bug check 21 Dec)",()=>{
+  const d="2026-12-16",seed=seedBackup();
+  seed.adj=[{from:"2026-12-01",kcal:"-200"},{from:"2026-12-20",kcal:"<img src=x>"}];
+  const a=loadApp({data:seed}),plan=a.get("TYPES")[a.dtype(d)][1];
+  assert.strictEqual(a.adjOf(d),-200);assert.strictEqual(a.goalOf(d),plan-200);
+  eq(a.S().adj,[{from:"2026-12-01",kcal:-200}]);
+  assert.equal(a.S().bad.adj.length,2,"the original is kept aside");
+  eq(a.repair({adj:[{from:"2026-12-01",kcal:"150"}]}).adj,[{from:"2026-12-01",kcal:150}]); // snapshots and Restore use the same repair
+});
+
+test("repair: numbers stay numbers, broken items are set aside, and nothing set aside is overwritten",()=>{
+  const a=loadApp(),x="<img src=x onerror=1>",d="2026-12-16";
+  const r=a.repair({works:{[d+"_A"]:{date:d,kind:"A",minutes:x},[d+"_B"]:{date:d,kind:"B",minutes:"40"},bad:{date:"2026-"+x,kind:"A"}},favs:[{id:"v",entries:[{name:"a",mult:x}]}],mj:{[d]:{dose:x,site:"Belly",date:x},"2026-12-09":{dose:"5"},[x]:{dose:5}},
+    goal:x,log:[{id:"l",date:d,mult:"2"}],workx:{[d]:{acts:[["A",x]],ex:{A:[["Row","20",x,10],["Dip",0,"2.5",8]],B:"x"}},"2026-12-17":{acts:{}}},foods:[null,{id:"f",name:"ok"}],kitchen:{at:1,items:[null,{name:"eggs"}]},bad:{goal:"older"}});
+  assert.equal(r.works[d+"_A"].minutes,null);assert.equal(r.works[d+"_B"].minutes,40);
+  eq(Object.keys(r.mj).sort(),["2026-12-09",d]);assert.equal(r.mj[d].dose,null);assert.equal(r.mj["2026-12-09"].dose,5);
+  assert.equal(r.goal,null);assert.equal(r.log[0].mult,2);assert.equal(r.workx[d].acts[0][1],30);eq(r.workx[d].ex,{A:[["Row",20,3,10],["Dip",0,3,8]]});assert.equal(r.works.bad,undefined);assert.equal(r.mj[d].date,undefined);assert.equal(r.favs[0].entries[0].mult,null);assert.equal(r.workx["2026-12-17"].acts,undefined);
+  eq(r.foods.map(f=>f.id),["f"]);eq(r.kitchen.items,[{name:"eggs"}]);
+  assert.equal(r.bad.goal,"older");assert.equal(r.bad["goal#2"],x);assert.equal(r.bad["minutes."+d+"_A"],x);
+  const good=seedBackup();eq(a.repair(JSON.parse(JSON.stringify(good))).works,good.works);assert.equal(a.repair(JSON.parse(JSON.stringify(good))).bad,undefined,"healthy data is untouched");
+});

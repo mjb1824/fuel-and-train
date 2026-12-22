@@ -22,12 +22,24 @@ const P_MIN=170,P_MAX=190; // protein target, g/day: reach 170, up to 190 is fin
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}
 const S0={planx:{},planw:{},workx:{},workw:{},log:[],works:{},days:{},body:{},waist:{},checks:{},foods:[],favs:[],shop:{},shopx:{},recent:[],barcodes:{},chat:null,ai:{},backupAt:null,mj:{},adj:[],goal:null};
-if(!S||typeof S!=="object"||Array.isArray(S))S=null;
-S=Object.assign({},S0,S||{});
-// Repair wrong types (a damaged save or hand-edited backup) so the app still opens. Nothing is thrown away: set-aside values stay in S.bad and go into backups.
-{const bad=(k,v)=>{if(v!=null)(S.bad=S.bad&&typeof S.bad==="object"?S.bad:{})[k]=v};
- for(const k in S0){const z=S0[k];if(z===null)continue;const v=S[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);S[k]=Array.isArray(z)?[]:{}}}
- const bl=S.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);S.log=S.log.filter(e=>e&&typeof e==="object")}}
+// Repair wrong types (a damaged save, hand-edited backup or snapshot) so the app still opens. Nothing is thrown away: set-aside values stay in .bad and go into backups.
+// Also run after a Restore. Single odd values (a day type, workout or favourite this version doesn't know) are set aside too, so one can't break a whole tab.
+const repair=o=>{if(!o||typeof o!=="object"||Array.isArray(o))o=null;o=Object.assign(JSON.parse(JSON.stringify(S0)),o||{});
+ const bad=(k,v)=>{if(v==null)return;const B=o.bad=o.bad&&typeof o.bad==="object"?o.bad:{},j=JSON.stringify(v);let n=k,i=2;while(n in B&&JSON.stringify(B[n])!==j)n=k+"#"+i++;B[n]=v}; // never overwrites what an earlier repair set aside
+ const isO=x=>!!x&&typeof x==="object"&&!Array.isArray(x),isDate=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x),num=(x,k,at)=>{const v=x[k];if(v==null||typeof v==="number")return;if(typeof v==="string"&&v.trim()&&isFinite(v))x[k]=+v;else{bad(at,v);x[k]=null}}; // these numbers go into the page as they are, so they must be numbers
+ for(const k in S0){const z=S0[k];if(z===null)continue;const v=o[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);o[k]=Array.isArray(z)?[]:{}}}
+ const bl=o.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);o.log=o.log.filter(e=>e&&typeof e==="object")}
+ for(const d in o.days){const y=o.days[d];if(!y||typeof y!=="object"||Array.isArray(y)){bad("days."+d,y);delete o.days[d]}else if(y.type!=null&&!TYPES[y.type]){bad("type."+d,y.type);delete y.type}}
+ for(const k in o.works){const w=o.works[k];if(!w||typeof w!=="object"||!PROG[w.kind]||!isDate(w.date)){bad("works."+k,w);delete o.works[k]}else num(w,"minutes","minutes."+k)}
+ for(const k in o.mj)if(!isDate(k)||!isO(o.mj[k])){bad("mj."+k,o.mj[k]);delete o.mj[k]}else{num(o.mj[k],"dose","dose."+k);delete o.mj[k].date} // the date is the key
+ num(o,"goal","goal");for(const e of o.log)num(e,"mult","mult."+e.id);
+ {const f=o.foods.filter(x=>isO(x)&&typeof x.name==="string"&&x.id!=null);if(f.length!==o.foods.length){bad("foods",o.foods.filter(x=>!f.includes(x)));o.foods=f}}
+ if(isO(o.kitchen)&&Array.isArray(o.kitchen.items)){const it=o.kitchen.items,f=it.filter(x=>isO(x)&&typeof x.name==="string");if(f.length!==it.length){bad("kitchen",it.filter(x=>!f.includes(x)));o.kitchen.items=f}}
+ for(const m of[o.workx,o.workw])for(const k in m){const W=m[k];if(W&&W.acts!=null&&!Array.isArray(W.acts)){bad("acts."+k,W.acts);delete W.acts}if(W&&Array.isArray(W.acts))W.acts.forEach(a=>{if(Array.isArray(a)){num(a,1,"actmin."+k);a[1]??=30}});if(W&&W.ex!=null){if(!isO(W.ex)){bad("ex."+k,W.ex);delete W.ex}else for(const x in W.ex)if(!Array.isArray(W.ex[x])||!W.ex[x].every(Array.isArray)){bad("ex."+k+"."+x,W.ex[x]);delete W.ex[x]}else W.ex[x].forEach(e=>[0,3,12].forEach((z,j)=>{num(e,j+1,"exnum."+k);e[j+1]??=z;if(j===1&&!(Number.isInteger(e[2])&&e[2]>0&&e[2]<21)){bad("exnum."+k,e[2]);e[2]=3}}))}if(W&&Array.isArray(W.acts)&&W.acts.some(a=>!Array.isArray(a)||!PROG[a[0]])){bad("acts."+k,W.acts);W.acts=W.acts.filter(a=>Array.isArray(a)&&PROG[a[0]])}}
+ {const a=o.adj.filter(x=>x&&typeof x==="object"&&typeof x.from==="string"&&isFinite(x.kcal));if(a.length!==o.adj.length){bad("adj",o.adj);o.adj=a}for(const x of o.adj)x.kcal=+x.kcal} // a number saved as text ("-200") would be glued onto the target, not added
+ {const f=o.favs.filter(x=>x&&typeof x==="object"&&Array.isArray(x.entries));if(f.length!==o.favs.length){bad("favs",o.favs.filter(x=>!f.includes(x)));o.favs=f}for(const x of f)for(const e of x.entries)if(isO(e))num(e,"mult","mult."+x.id)}
+ return o};
+S=repair(S);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}pushSync()};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -116,7 +128,7 @@ const dtype=d=>dayO(d).type||(dayO(d).padel?"very":DAYS[parse(d).getDay()].t);
 let byDay=null,byLog=null,byLen=-1;
 const entries=d=>{if(byLog!==S.log||byLen!==S.log.length){byDay=new Map();for(const e of S.log){const a=byDay.get(e.date);a?a.push(e):byDay.set(e.date,[e])}byLog=S.log;byLen=S.log.length}return byDay.get(d)||[]};
 // Calorie target = plan target for the day type + any adjustment applied from a date onwards (Trends → Calorie targets).
-const adjOf=d=>{let a=0;for(const x of S.adj||[])if(x.from<=d)a=x.kcal;return a};
+const adjOf=d=>{let a=0;for(const x of S.adj||[])if(x.from<=d)a=+x.kcal||0;return a};
 const goalOf=d=>TYPES[dtype(d)][1]+adjOf(d);
 // A day is complete once it's over (after midnight) and has food logged.
 const dayDone=d=>d<iso(new Date())&&entries(d).length>0;
@@ -275,7 +287,7 @@ function coachContext(n){
   const ds=[];for(let i=n-1;i>=0;i--)ds.push(addDays(D(),-i));
   const now=new Date();
   const mjL=mjDoses().slice(-6).map(x=>x.date+(x.dose?" "+x.dose+" mg":"")).join(", "),a=adjOf(D());
-  return `${PROFILE}${a?`\nCALORIE TARGETS ARE CURRENTLY ADJUSTED by ${a>0?"+":""}${a} kcal on every day type (from the weight trend).`:""}${mjL?`\nRECENT MOUNJARO INJECTIONS: ${mjL}. Next due ${mjNext()}.`:""}${kitchenList().length?`\nMY KITCHEN (what I have at home, updated ${new Date(S.kitchen.at).toISOString().slice(0,10)}): ${kitchenList().map(v=>v.name+(v.qty?" "+v.qty:"")).join(", ")}.`:""}\n\nNOW: ${now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${now.toTimeString().slice(0,5)}. The day I'm looking at in the app is ${D()}.\n\nMY LOG, last ${n} days (days with nothing logged may just be unlogged):\n${ds.map(dayFacts).join("\n\n")}\n\nTODAY'S PLAN: ${planOf(D()).meals.map(m=>m.slot+": "+m.r.n).join("; ")}. Workouts: ${planOf(D()).acts.map(a=>a[2]||PROG[a[0]].n).join(", ")}.`;
+  return `${PROFILE}${a?`\nCALORIE TARGETS ARE CURRENTLY ADJUSTED by ${a>0?"+":""}${a} kcal on every day type (from the weight trend).`:""}${mjL?`\nRECENT MOUNJARO INJECTIONS: ${mjL}. Next due ${mjNext()}.`:""}${kitchenList().length?`\nMY KITCHEN (what I have at home, updated ${iso(new Date(S.kitchen.at))}): ${kitchenList().map(v=>v.name+(v.qty?" "+v.qty:"")).join(", ")}.`:""}\n\nNOW: ${now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${now.toTimeString().slice(0,5)}. The day I'm looking at in the app is ${D()}.\n\nMY LOG, last ${n} days (days with nothing logged may just be unlogged):\n${ds.map(dayFacts).join("\n\n")}\n\nTODAY'S PLAN: ${planOf(D()).meals.map(m=>m.slot+": "+m.r.n).join("; ")}. Workouts: ${planOf(D()).acts.map(a=>a[2]||PROG[a[0]].n).join(", ")}.`;
 }
 
 /* ---------- Apple Health steps (an iPhone Shortcut sends the count to the Worker) ---------- */
@@ -545,11 +557,11 @@ function ingUI(h,pre,items,onChange){
   const by=foodById(),L=h.q("#"+pre+"I"),q=h.q("#"+pre+"Q"),res=h.q("#"+pre+"Res");
   const unit=f=>f.unit==="g"?(f.id==="milk-lf"?"ml":"g"):esc(f.serving);
   const draw=()=>{L.innerHTML=items.map(([id,qq],j)=>{const f=by[id];if(!f)return "";const v=macrosOf(f,qq);
-      return `<div class="rv" style="grid-template-columns:minmax(0,1fr) auto auto"><div><b>${esc(f.name)}</b><small>${r0(v.kcal)} kcal · P ${r1(v.p)}</small></div><div class="amt"><input type="number" step="any" inputmode="decimal" data-j="${j}" value="${qq}" aria-label="Amount of ${esc(f.name)}"><span>${unit(f)}</span></div><button class="x" data-rm="${j}" aria-label="Remove ${esc(f.name)}">×</button></div>`}).join("")||'<p class="note">No ingredients. Search below to add.</p>';
+      return `<div class="rv" style="grid-template-columns:minmax(0,1fr) auto auto"><div><b>${esc(f.name)}</b><small>${r0(v.kcal)} kcal · P ${r1(v.p)}</small></div><div class="amt"><input type="number" step="any" inputmode="decimal" data-j="${j}" value="${esc(qq)}" aria-label="Amount of ${esc(f.name)}"><span>${unit(f)}</span></div><button class="x" data-rm="${j}" aria-label="Remove ${esc(f.name)}">×</button></div>`}).join("")||'<p class="note">No ingredients. Search below to add.</p>';
     L.querySelectorAll("[data-j]").forEach(x=>x.oninput=()=>{const j=+x.dataset.j;items[j][1]=+x.value||0;const f=by[items[j][0]],v=macrosOf(f,items[j][1]);x.closest(".rv").querySelector("small").textContent=`${r0(v.kcal)} kcal · P ${r1(v.p)}`;onChange()});
     L.querySelectorAll("[data-rm]").forEach(x=>x.onclick=()=>{items.splice(+x.dataset.rm,1);draw();onChange()})};
   q.oninput=()=>{const s=q.value.trim().toLowerCase();if(!s){res.hidden=true;return}const fs=allFoods().filter(f=>f.name.toLowerCase().includes(s)).slice(0,8);res.hidden=false;
-    res.innerHTML=fs.map(f=>`<button data-add="${esc(f.id)}">${esc(f.name)}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||'<p class="note" style="padding:8px">No match. Add it in More → My foods.</p>';
+    res.innerHTML=fs.map(f=>`<button data-add="${esc(f.id)}">${esc(f.name)}<span>${esc(f.kcal)} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||'<p class="note" style="padding:8px">No match. Add it in More → My foods.</p>';
     res.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const f=by[b.dataset.add];items.push([f.id,f.unit==="g"?(f.servingG||100):1]);q.value="";res.hidden=true;draw();onChange();vkClose()})};
   draw();return{draw};
 }
@@ -602,9 +614,9 @@ function mealEdit(d,i){
 function food(){
   const d=D();$("fRing").innerHTML=ringHTML(d);
   const y=addDays(d,-1);
-  $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+e.kcal,0),p=es.reduce((a,e)=>a+e.p,0),ye=entries(y).filter(e=>e.meal===m);
-    return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${e.id}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
-    <div class="mrow"><button class="sm" data-add="${m}">+ ${m}</button>${!es.length&&ye.length?`<button class="sm" data-copy="${m}">Copy yesterday (${r0(ye.reduce((a,e)=>a+e.kcal,0))} kcal)</button>`:""}${es.length?`<button class="sm" data-fav="${m}">☆ Save as favourite</button>`:""}</div>`}).join("")+`<p class="note">Tap an entry to change the amount, what was in it, the meal, or delete it.</p>`;
+  $("diary").innerHTML=MEALS.map(m=>{const es=entries(d).filter(e=>e.meal===m).sort((a,b)=>a.ts-b.ts),k=es.reduce((a,e)=>a+(+e.kcal||0),0),p=es.reduce((a,e)=>a+(+e.p||0),0),ye=entries(y).filter(e=>e.meal===m);
+    return `<div class="mealh"><h3>${m}</h3><span>${r0(k)} kcal · ${r0(p)} g P</span></div>${es.length?es.map(e=>`<button class="li ent" data-ed="${esc(e.id)}"><div>${esc(e.name)}${e.src==="ai"?'<span class="tag ai">AI est.</span>':e.src==="est"||e.src==="mix"?'<span class="tag est">est.</span>':""}<small>${esc(e.qtyTxt||"")}${e.changed?" · adjusted":""} · P ${r1(e.p)} · C ${r1(e.c)} · F ${r1(e.f)}</small></div><span class="v">${r0(+e.kcal)}</span></button>`).join(""):`<p class="note">Nothing yet</p>`}
+    <div class="mrow"><button class="sm" data-add="${m}">+ ${m}</button>${!es.length&&ye.length?`<button class="sm" data-copy="${m}">Copy yesterday (${r0(ye.reduce((a,e)=>a+(+e.kcal||0),0))} kcal)</button>`:""}${es.length?`<button class="sm" data-fav="${m}">☆ Save as favourite</button>`:""}</div>`}).join("")+`<p class="note">Tap an entry to change the amount, what was in it, the meal, or delete it.</p>`;
   $("diary").querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const e=S.log.find(x=>x.id===b.dataset.ed);if(e)editSheet(e)});
   $("diary").querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addSheet(b.dataset.add));
   $("diary").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{const m=b.dataset.copy;entries(y).filter(e=>e.meal===m).forEach(e=>{const{plan,...rest}=e;S.log.push({...rest,id:uid(),date:d,ts:Date.now()})});save();toast("Copied");render()});
@@ -660,8 +672,8 @@ function editSheet(e){
   let base=e.base||Object.fromEntries(MK.map(k=>[k,(+e[k]||0)/mult]));
   const h=sheet("Edit entry",`<input id="eN" value="${esc(e.name)}" aria-label="Name">
     <label class="lbl">Meal<select id="eM">${MEALS.map(m=>`<option ${m===e.meal?"selected":""}>${m}</option>`).join("")}</select></label>
-    ${byQty?`<label class="lbl">Amount (${f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"s"})<input id="eQ" type="number" step="any" inputmode="decimal" value="${e.qty}"></label>`
-      :`${items?`<h3 style="margin-top:12px">What was in it <span class="note" style="font-weight:400">(1 portion)</span></h3><div id="eiI"></div><div style="position:relative"><input id="eiQ" placeholder="+ Add an ingredient (search)" autocomplete="off" style="margin-top:8px"><div class="results" id="eiRes" hidden></div></div>`:""}<label class="lbl">Portion</label><div class="seg" id="eP">${[0.5,0.75,1,1.25,1.5,2].map(m=>`<button data-p="${m}" class="${m===mult?"on":""}">${m===0.5?"½":m===0.75?"¾":m===1.25?"1¼":m===1.5?"1½":m}×</button>`).join("")}</div><input id="eX" type="number" step="any" inputmode="decimal" value="${mult}" style="margin-top:8px" aria-label="Multiplier">`}
+    ${byQty?`<label class="lbl">Amount (${f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"s"})<input id="eQ" type="number" step="any" inputmode="decimal" value="${esc(e.qty)}"></label>`
+      :`${items?`<h3 style="margin-top:12px">What was in it <span class="note" style="font-weight:400">(1 portion)</span></h3><div id="eiI"></div><div style="position:relative"><input id="eiQ" placeholder="+ Add an ingredient (search)" autocomplete="off" style="margin-top:8px"><div class="results" id="eiRes" hidden></div></div>`:""}<label class="lbl">Portion</label><div class="seg" id="eP">${[0.5,0.75,1,1.25,1.5,2].map(m=>`<button data-p="${m}" class="${m===mult?"on":""}">${m===0.5?"½":m===0.75?"¾":m===1.25?"1¼":m===1.5?"1½":m}×</button>`).join("")}</div><input id="eX" type="number" step="any" inputmode="decimal" value="${esc(mult)}" style="margin-top:8px" aria-label="Multiplier">`}
     <div class="preview" id="ePrev"></div>
     <button class="pri" id="eGo" style="width:100%">Save</button>
     <div class="mrow" style="margin-top:10px"><button class="sm" id="eFav">☆ Favourite</button><button class="sm" id="eDup">Log again</button><button class="sm danger" id="eDel">Delete</button></div>`);
@@ -681,6 +693,26 @@ function editSheet(e){
   h.q("#eDup").onclick=()=>{const{plan,...r}=e;S.log.push({...r,id:uid(),date:D(),ts:Date.now()});save();dropOverlay(h);toast("Logged again");render()};
   h.q("#eFav").onclick=()=>{const{id,date,ts,plan,meal,...r}=e;S.favs=[{id:uid(),name:e.name,entries:[r]},...S.favs];save();toast("Saved to favourites")};
 }
+/* Faster logging (v24): things you've logged before come back in one tap, and a food remembers the amount you had last time. Nothing new is stored; it is all read from the log. */
+// One row per food, or per name for everything else; the row shows your latest entry of it (so the amount you had last time).
+const againKey=e=>e.foodId?"f\u0001"+e.foodId:"n\u0001"+e.name.trim().toLowerCase().replace(/\s+/g," ");
+// often: had at this meal on 2+ days in the last 4 weeks, most days first. recent: the latest other things you logged. q filters by name.
+function againList(meal,q,no=4,nr=4){const t=iso(new Date()),from=addDays(t,-28),M=new Map(),later=(a,b)=>a.date!==b.date?(a.date>b.date?1:-1):(+a.ts||0)-(+b.ts||0);
+  for(const e of S.log){if(!e||typeof e.name!=="string"||!e.name.trim()||typeof e.date!=="string"||e.date>t||e.date<from||!isFinite(+e.kcal)||+e.kcal<0)continue;
+    if(q&&!e.name.toLowerCase().includes(q))continue;
+    const k=againKey(e);let o=M.get(k);if(!o)M.set(k,o={e,days:new Set()});else if(later(e,o.e)>0)o.e=e;if(e.meal===meal)o.days.add(e.date)}
+  const all=[...M.values()],often=all.filter(o=>o.days.size>=2).sort((a,b)=>b.days.size-a.days.size||later(b.e,a.e)).slice(0,no),
+    recent=all.filter(o=>!often.includes(o)).sort((a,b)=>later(b.e,a.e)).slice(0,nr);
+  const by=foodById();return{often:often.map(o=>againFresh(o.e,by)),recent:recent.map(o=>againFresh(o.e,by))}}
+// A food entry is made again from the food as it is now, so label values you added since win over an old estimate.
+// If the food's unit has changed since (the amount would mean something else), or it is gone, the entry is copied as it was, without the link to the food (so editing it later changes the portion, not a wrong amount).
+const sameUnit=(e,f)=>!!f&&+e.qty>0&&e.qtyTxt===qtyText(f,+e.qty);
+function againFresh(e,by){const f=e.foodId&&by[e.foodId];if(!sameUnit(e,f)){if(!e.foodId)return e;const{foodId,qty,...o}=e;return o}const q=+e.qty;return{...e,name:f.name,qtyTxt:qtyText(f,q),src:f.src==="label"?"label":"est",...macrosOf(f,q)}}
+// The amount of this food in your latest entry of it (same unit as the food has now), or null.
+function lastQty(f){let b=null;const t=iso(new Date());for(const e of S.log)if(e&&e.foodId===f.id&&typeof e.date==="string"&&e.date<=t&&sameUnit(e,f)&&(!b||e.date>b.date||e.date===b.date&&(+e.ts||0)>(+b.ts||0)))b=e;return b?+b.qty:null}
+function logAgain(e,meal){const{id,date,ts,plan,meal:m0,changed,...r}=e,n={...r,id:uid(),date:D(),meal,ts:Date.now()};S.log.push(n);
+  if(e.foodId)S.recent=[e.foodId,...S.recent.filter(x=>x!==e.foodId)].slice(0,12);save();render();
+  undoable("Added "+e.name+" to "+meal,()=>{S.log=S.log.filter(x=>x.id!==n.id)});return n}
 function addSheet(meal,preset,presetAmt,startMode){
   let sel=null,mode=startMode||"food",pickRef=null;
   const host=$("sheetHost");
@@ -695,21 +727,25 @@ function addSheet(meal,preset,presetAmt,startMode){
     if(mode==="food"){
       B.innerHTML=`<div style="display:flex;gap:8px;margin-top:10px"><input id="aQ" placeholder="Search foods" autocomplete="off"><button class="pri" id="aScan" style="flex:none">Scan</button><button id="aLabel" style="flex:none" aria-label="Photo of a label">${CAM}</button></div><div class="results" id="aRes"></div><div class="grid2"><input id="aAmt" type="number" step="any" inputmode="decimal" placeholder="Amount"><span id="aUnit" class="note" style="align-self:center;margin:0">pick a food</span></div><div class="preview" id="aPrev">Pick a food and an amount.</div><button class="pri" id="aGo" style="width:100%">Add</button>`;
       const unitOf=f=>f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"(s)";
-      const list=()=>{const q=$("aQ").value.trim().toLowerCase();const fs=allFoods();const rec=S.recent.map(id=>fs.find(f=>f.id===id)).filter(Boolean);
-        const pool=q?fs.filter(f=>f.name.toLowerCase().includes(q)):[...rec,...fs.filter(f=>!rec.includes(f))];
-        $("aRes").innerHTML=pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${f.kcal} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||`<p class="note" style="padding:8px">No match. Try Tell Claude, a label photo, or More → My foods.</p>`;
-        $("aRes").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{sel=fs.find(f=>f.id===b.dataset.f);$("aUnit").textContent=unitOf(sel);if(!$("aAmt").value)$("aAmt").value=sel.unit==="g"?(sel.servingG||100):1;list();prev();$("aAmt").focus()})};
-      const prev=()=>{const q=+$("aAmt").value;if(!sel||!q){$("aPrev").textContent="Pick a food and an amount.";return}const m=macrosOf(sel,q);$("aPrev").innerHTML=`<b>${r0(m.kcal)} kcal</b> · P ${r1(m.p)} g · C ${r1(m.c)} g · F ${r1(m.f)} g · Fiber ${r1(m.fib)} g`};
-      const pick=(f,amt)=>{sel=f;$("aUnit").textContent=unitOf(f);$("aAmt").value=amt||(f.unit==="g"?(f.servingG||100):1);$("aQ").value=f.name;list();prev()};pickRef=pick;
+      const defAmt=f=>lastQty(f)||(f.unit==="g"?(f.servingG||100):1),unitTxt=f=>{const l=lastQty(f);return unitOf(f)+(l&&+$("aAmt").value===l?" · as last time":"")};
+      let agT=-1e4;const list=()=>{const q=$("aQ").value.trim().toLowerCase();const fs=allFoods();const rec=S.recent.map(id=>fs.find(f=>f.id===id)).filter(Boolean);
+        const pool=q?fs.filter(f=>f.name.toLowerCase().includes(q)):[...rec,...fs.filter(f=>!rec.includes(f))],m=$("aMeal").value,ag=againList(m,q,q?3:4,q?3:4),agl=[...ag.often,...ag.recent];
+        const agRow=(e,i)=>`<button data-ag="${i}" class="again"><div>${esc(e.name)}<small>${esc(e.qtyTxt||"")}${e.qtyTxt?" · ":""}${r0(+e.kcal||0)} kcal · P ${r0(+e.p||0)}</small></div><span class="plus" aria-hidden="true">+</span></button>`;
+        $("aRes").innerHTML=(agl.length?(ag.often.length?`<div class="rh">Often at ${esc(m.toLowerCase())} · tap to add</div>`+ag.often.map(agRow).join(""):"")+(ag.recent.length?`<div class="rh">Recent · tap to add</div>`+ag.recent.map((e,i)=>agRow(e,i+ag.often.length)).join(""):"")+(pool.length?`<div class="rh">${q?"Foods":"All foods"}</div>`:""):"")+pool.slice(0,60).map(f=>`<button data-f="${esc(f.id)}" class="${sel&&sel.id===f.id?"sel":""}">${esc(f.name)}${f.src==="label"?"":'<span class="tag est">est.</span>'}<span>${esc(f.kcal)} kcal / ${f.unit==="g"?"100 g":esc(f.serving)}</span></button>`).join("")||`<p class="note" style="padding:8px">No match. Try Tell Claude, a label photo, or More → My foods.</p>`;
+        $("aRes").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const was=sel;sel=fs.find(f=>f.id===b.dataset.f);if(!$("aAmt").value||was&&was!==sel)$("aAmt").value=defAmt(sel);list();prev();$("aAmt").focus()}); // a new food gets its own amount; one you typed before picking is kept
+        $("aRes").querySelectorAll("[data-ag]").forEach(b=>b.onclick=ev=>{const e=agl[+b.dataset.ag];if(!e||ev.timeStamp-agT<500)return;agT=ev.timeStamp; // the rows reorder after a tap, so a double tap must not log the next food
+          vkClose();logAgain(e,$("aMeal").value);list()})};
+      const prev=()=>{const q=+$("aAmt").value;if(sel)$("aUnit").textContent=unitTxt(sel);if(!sel||!q){$("aPrev").textContent="Pick a food and an amount.";return}const m=macrosOf(sel,q);$("aPrev").innerHTML=`<b>${r0(m.kcal)} kcal</b> · P ${r1(m.p)} g · C ${r1(m.c)} g · F ${r1(m.f)} g · Fiber ${r1(m.fib)} g`};
+      const pick=(f,amt)=>{sel=f;$("aAmt").value=amt||defAmt(f);$("aQ").value=f.name;list();prev()};pickRef=pick;
       $("aScan").onclick=()=>scanFlow(f=>{pick(f);$("aAmt").focus()});
       $("aLabel").onclick=()=>labelFlow((f,g)=>{pick(f,g);$("aAmt").focus()});
-      $("aQ").oninput=list;$("aAmt").oninput=prev;list();
-      $("aGo").onclick=()=>{const q=+$("aAmt").value;if(!sel||!q)return toast("Pick a food and amount");
+      $("aQ").oninput=list;$("aAmt").oninput=prev;$("aMeal").onchange=()=>{if(mode==="food")list()};list();
+      $("aGo").onclick=()=>{const q=+$("aAmt").value;if(!sel||!(q>0))return toast("Pick a food and amount");
         S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:sel.name,foodId:sel.id,qty:q,qtyTxt:qtyText(sel,q),src:sel.src==="label"?"label":"est",ts:Date.now(),...macrosOf(sel,q)});
         S.recent=[sel.id,...S.recent.filter(x=>x!==sel.id)].slice(0,12);save();toast("Added");sel=null;$("aAmt").value="";$("aQ").value="";list();prev();render()};
     }else if(mode==="meal"){
       const by=foodById();
-      B.innerHTML=`<div class="results" style="max-height:60vh">${S.favs.length?`<div class="rh">Favourites</div>`+S.favs.map(f=>{const k=f.entries.reduce((a,e)=>a+(+e.kcal||0),0),p=f.entries.reduce((a,e)=>a+(+e.p||0),0);return `<div class="favrow"><button data-fv="${f.id}">★ ${esc(f.name)}<span>${r0(k)} kcal · ${r0(p)} g</span></button><button class="x" data-fx="${f.id}" aria-label="Remove favourite">×</button></div>`}).join(""):""}
+      B.innerHTML=`<div class="results" style="max-height:60vh">${S.favs.length?`<div class="rh">Favourites</div>`+S.favs.map(f=>{const k=f.entries.reduce((a,e)=>a+(+e.kcal||0),0),p=f.entries.reduce((a,e)=>a+(+e.p||0),0);return `<div class="favrow"><button data-fv="${esc(f.id)}">★ ${esc(f.name)}<span>${r0(k)} kcal · ${r0(p)} g</span></button><button class="x" data-fx="${esc(f.id)}" aria-label="Remove favourite">×</button></div>`}).join(""):""}
       <div class="rh">My recipes</div>${Object.entries(R).map(([k,r])=>{const x=recipeMacros(r,by);return `<button data-r="${k}">${esc(r.n)}<span>${r0(x.kcal)} kcal · ${r0(x.p)} g</span></button>`}).join("")}</div>`;
       B.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{logRecipe(R[b.dataset.r],$("aMeal").value);toast("Added "+R[b.dataset.r].n);render()});
       B.querySelectorAll("[data-fv]").forEach(b=>b.onclick=()=>{const f=S.favs.find(x=>x.id===b.dataset.fv);f.entries.forEach(e=>S.log.push({...e,id:uid(),date:D(),meal:$("aMeal").value,ts:Date.now()}));save();toast("Added "+f.name);render()});
@@ -717,7 +753,7 @@ function addSheet(meal,preset,presetAmt,startMode){
         undoable("Favourite removed",()=>{if(!S.favs.some(x=>x.id===f.id))S.favs.splice(Math.min(i,S.favs.length),0,f);if(B.isConnected&&mode==="meal")body()})});
     }else{
       B.innerHTML=`<input id="qN" placeholder="Name, e.g. Dinner out" style="margin-top:10px"><div class="grid2" style="margin-top:8px"><input id="qK" type="number" inputmode="numeric" placeholder="kcal"><input id="qP" type="number" inputmode="decimal" placeholder="Protein g"><input id="qC" type="number" inputmode="decimal" placeholder="Carbs g"><input id="qF" type="number" inputmode="decimal" placeholder="Fat g"></div><button class="pri" id="qGo" style="width:100%;margin-top:10px">Add</button>`;
-      $("qGo").onclick=()=>{const n=$("qN").value.trim(),k=+$("qK").value;if(!n||!k)return toast("Name and kcal needed");S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:n,qtyTxt:"quick add",src:"est",ts:Date.now(),kcal:k,p:+$("qP").value||0,c:+$("qC").value||0,f:+$("qF").value||0,fib:0});save();toast("Added");close();render()};
+      $("qGo").onclick=()=>{const n=$("qN").value.trim(),k=+$("qK").value;if(!n||!(k>0))return toast("Name and kcal needed");S.log.push({id:uid(),date:D(),meal:$("aMeal").value,name:n,qtyTxt:"quick add",src:"est",ts:Date.now(),kcal:k,p:+$("qP").value||0,c:+$("qC").value||0,f:+$("qF").value||0,fib:0});save();toast("Added");close();render()};
     }
   }
   body();
@@ -763,7 +799,7 @@ function train(){
       <div class="arow"><label class="rvx" style="margin:0"><input type="checkbox" class="dn" ${w.done?"checked":""}> Done</label>${sel("mn","",MIN_OPTS.includes(+mins)?MIN_OPTS.map(m=>[m,m+" min"]):[...MIN_OPTS,+mins].sort((x,y)=>x-y).map(m=>[m,m+" min"]),mins,"Minutes")}</div>
       ${pr.note?`<p class="note">${esc(pr.note)}</p>`:""}
       ${ex.length?`${canSame?'<button class="sm same">Same as last time</button>':""}${exs}<div class="mrow" style="margin-top:10px"><span class="note" style="margin:0">Rest timer</span><button class="sm" data-rest="60">1:00</button><button class="sm" data-rest="90">1:30</button><button class="sm" data-rest="150">2:30</button></div>`:""}
-      <p class="note svd">${w.ts?"Saved ✓":"Saves as you pick"}</p>${S.works[d+"_"+k]?`<button class="sm danger wclr" data-extra="${extra?1:""}">${extra?"Remove this workout":"Clear what's logged"}</button>`:""}</div></div>`}).join("")+
+      <p class="note svd">${w.ts?"Saved ✓":"Saves as you pick"}</p><button class="sm danger wclr" data-extra="${extra?1:""}" ${S.works[d+"_"+k]?"":"hidden"}>${extra?"Remove this workout":"Clear what's logged"}</button></div></div>`}).join("")+
     `<button class="sm" id="trAdd" style="margin-top:4px">+ Log something else</button>`;
   $("trHint").hidden=!!trainOpen;
   $("acts").querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{trainOpen=trainOpen===b.dataset.tg?null:b.dataset.tg;render();if(trainOpen)setTimeout(()=>{const el=document.querySelector(`.act[data-k="${trainOpen}"]`);if(el)el.scrollIntoView({block:"start",behavior:"smooth"})},30)});
@@ -774,9 +810,9 @@ function train(){
   const store=()=>{const sets={};
     el.querySelectorAll("select[data-e]").forEach(i=>{const a=(sets[i.dataset.e]=sets[i.dataset.e]||[]);a[i.dataset.i]=a[i.dataset.i]||{};a[i.dataset.i][i.dataset.f]=i.value===""?null:+i.value});
     for(const n in sets){sets[n]=sets[n].filter(s=>s&&s.reps);if(!sets[n].length)delete sets[n]}
-    const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked)dn.checked=true;
+    const any=Object.keys(sets).length>0,dn=el.querySelector(".dn");if(any&&!dn.checked&&!Object.keys((S.works[d+"_"+k]||{}).sets||{}).length)dn.checked=true; // the first set ticks Done; if you untick it, it stays unticked
     S.works[d+"_"+k]={date:d,kind:k,done:dn.checked,minutes:+el.querySelector(".mn").value||0,sets:PROG[k].ex?sets:undefined,ts:Date.now()};save();
-    el.querySelector(".svd").textContent="Saved ✓";const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
+    el.querySelector(".svd").textContent="Saved ✓";el.querySelector(".wclr").hidden=false;const tg=el.querySelector(".acth .tag.ok");if(dn.checked&&!tg)el.querySelector(".chev").insertAdjacentHTML("beforebegin",'<span class="tag ok">done</span>');if(!dn.checked&&tg)tg.remove()};
   el.querySelectorAll("select[data-e],.mn").forEach(i=>i.addEventListener("change",store));
   el.querySelector(".dn").onchange=store;
   const clr=el.querySelector(".wclr");if(clr)clr.onclick=()=>{const key=d+"_"+k,w=S.works[key];if(!w)return;delete S.works[key];save();render();
@@ -1094,8 +1130,14 @@ function targetsCard(){
 }
 const lastNFrom=(end,n)=>{const a=[];for(let i=Math.ceil(n);i>=0;i--)a.push(addDays(end,-i));return a};
 /* progress photos (IndexedDB, stay on the phone) */
-const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open("fueltrain",1);r.onupgradeneeded=()=>r.result.createObjectStore("photos",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-const idbDo=(mode,fn)=>idb().then(db=>new Promise((ok,no)=>{const st=db.transaction("photos",mode).objectStore("photos"),q=fn(st);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
+let idbWarned=false;
+const idb=()=>new Promise((ok,no)=>{let done=false,tm;const r=indexedDB.open("fueltrain",2);
+  r.onupgradeneeded=()=>{const db=r.result;for(const n of["photos","snaps"])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:"id"})};
+  r.onsuccess=()=>{clearTimeout(tm);const db=r.result;if(done)return db.close();done=true;db.onversionchange=()=>db.close();ok(db)};
+  r.onerror=()=>{clearTimeout(tm);done=true;no(r.error)};
+  // An older copy of the app still open (for example in a Safari tab) can block the upgrade: give up after 3 s and say why.
+  r.onblocked=()=>{tm=setTimeout(()=>{if(done)return;done=true;if(!idbWarned){idbWarned=true;toast("Another copy of the app is open, maybe in Safari. Close it to see photos and snapshots.",4500)}no(new Error("blocked"))},3000)}});
+const idbDo=(mode,fn,name="photos")=>idb().then(db=>new Promise((ok,no)=>{const tx=db.transaction(name,mode),q=fn(tx.objectStore(name));tx.oncomplete=()=>{db.close();ok(q.result)};tx.onerror=tx.onabort=()=>{db.close();no(tx.error||q.error)}}));
 async function photos(){
   const el=$("photos");let ps=[];try{ps=(await idbDo("readonly",s=>s.getAll())).sort((a,b)=>a.date<b.date?1:-1)}catch(e){}
   el.innerHTML=`<div class="thumbs">${ps.map(p=>`<button data-ph="${p.id}"><img src="${p.url}" alt="Progress photo ${p.date}"><span>${parse(p.date).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</span></button>`).join("")}</div>${ps.length?"":'<p class="note" style="margin-top:0">Same spot, same light, every 2 weeks. Photos stay on this phone and are not in backups.</p>'}`;
@@ -1104,6 +1146,47 @@ async function photos(){
       undoable("Photo deleted",async()=>{await idbDo("readwrite",s=>s.put(p));photos()})}});
 }
 $("phAdd").onclick=async()=>{try{const img=await pickPhoto();await idbDo("readwrite",s=>s.put({id:uid(),date:D(),url:img.url}));toast("Photo saved");photos()}catch(e){if(e&&e.message!=="none")toast("Could not save the photo")}};
+
+/* automatic daily snapshots (IndexedDB, stay on the phone): how the whole log looked when the app was first opened each day, last SNAPN days,
+   plus the newest UNDON "before a restore" copies, saved each time a snapshot is restored, so a restore can be undone. Not a replacement for Export: a lost phone loses them too. */
+const SNAPN=14,UNDON=5,isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k),isUndo=k=>/^undo-\d+$/.test(k);
+// keys to delete: keep the newest SNAPN days and the newest UNDON "before a restore" copies
+const snapOld=ks=>[...ks.filter(isDay).sort().reverse().slice(SNAPN),...ks.filter(isUndo).sort((a,b)=>b.slice(5)-a.slice(5)).slice(UNDON)];
+// Claude spend per month: take a month from src only if it is well formed and counts more requests
+const aiMerge=(dst,src)=>{if(!src||typeof src!=="object")return;for(const m in src){const a=src[m];if(!/^\d{4}-\d\d$/.test(m)||!a||typeof a!=="object"||!isFinite(a.usd)||!isFinite(a.n))continue;
+  const b={usd:+a.usd,n:+a.n};for(const k in a)if(a[k]&&typeof a[k]==="object"&&isFinite(a[k].usd)&&isFinite(a[k].n))b[k]={usd:+a[k].usd,n:+a[k].n};
+  if(!dst[m]||b.n>(+dst[m].n||0))dst[m]=b}};
+const snapData=()=>{const{chat,...d}=S;return JSON.stringify(d)};
+const hasData=o=>o.log.length>0||["works","body","checks","mj","waist"].some(k=>Object.keys(o[k]).length>0);
+let snapBusy=null;
+const snapAuto=()=>snapBusy||(snapBusy=(async()=>{if(!window.indexedDB||!hasData(S))return;const d=iso(new Date()),data=snapData(),n=S.log.length;
+  try{const ks=await idbDo("readonly",s=>s.getAllKeys(),"snaps");if(ks.includes(d))return;
+    await idbDo("readwrite",s=>s.put({id:d,at:Date.now(),n,data}),"snaps");if(tab==="more")snapInfo();
+    const old=snapOld([...ks,d]);if(old.length)await idbDo("readwrite",s=>{old.forEach(k=>s.delete(k));return s.count()},"snaps")}catch(e){}})().finally(()=>{snapBusy=null}));
+const snapList=async()=>{try{return(await idbDo("readonly",s=>s.getAll(),"snaps")).filter(x=>x&&typeof x.data==="string")}catch(e){return[]}};
+async function snapInfo(){const el=$("snapInfo");if(!el)return;const l=(await snapList()).filter(x=>isDay(x.id));let per=null;
+  try{per=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null}catch(e){}
+  const nw=l.map(x=>x.id).sort().pop();
+  el.textContent=(l.length?`Daily snapshots: ${l.length} kept on this phone, newest ${parse(nw).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})}.`:"Daily snapshots start the first time you open the app on a day with something logged.")+" They stay on this phone, so keep exporting too."+(per===true?" This phone has agreed not to clear the app's storage.":"")}
+async function snapSheet(){
+  const l=(await snapList()).filter(x=>isDay(x.id)||isUndo(x.id)).sort((a,b)=>isUndo(a.id)!==isUndo(b.id)?(isUndo(a.id)?-1:1):isUndo(a.id)?b.at-a.at:a.id<b.id?1:-1);
+  const day=t=>new Date(t).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"}),lbl=x=>isUndo(x.id)?"Before a restore, "+day(x.at):day(parse(x.id));
+  const when=x=>new Date(x.at).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});
+  const h=sheet("Daily snapshots",`<p class="note" style="margin-top:0">Each day the app keeps a copy of everything as it was when you first opened it that day. If something went wrong, go back to an earlier day. Your log as it is now is saved first, so you can undo.</p>
+    ${l.length?l.map((x,i)=>`<div class="li"><div>${esc(lbl(x))}<small>${isUndo(x.id)?"Saved at "+when(x):"First opened at "+when(x)} · ${+x.n||0} food entries</small></div><button class="sm" data-snap="${i}">Restore</button></div>`).join(""):'<p class="note">No snapshots yet. The first one is taken the next time you open the app with something logged.</p>'}`);
+  let going=false;
+  h.querySelectorAll("[data-snap]").forEach(b=>b.onclick=async()=>{if(going)return;const x=l[+b.dataset.snap];
+    if(!confirm(`Go back to ${isUndo(x.id)?"your log as it was before the restore at "+when(x)+" on "+day(x.at):"your log as it was when you first opened the app on "+lbl(x)}? Anything added since then will be replaced. Your log as it is now is kept here, so you can undo this.`))return;
+    let o;try{o=JSON.parse(x.data)}catch(e){return toast("That snapshot is damaged and can't be restored")}
+    going=true;h.querySelectorAll("[data-snap]").forEach(y=>y.disabled=true);
+    const t=Math.max(Date.now(),...l.filter(y=>isUndo(y.id)).map(y=>+y.id.slice(5)+1)),old=snapOld([...l.map(y=>y.id),"undo-"+t]);
+    try{await idbDo("readwrite",s=>{old.forEach(k=>s.delete(k));return s.put({id:"undo-"+t,at:t,n:S.log.length,data:snapData()})},"snaps")}catch(e){going=false;h.querySelectorAll("[data-snap]").forEach(y=>y.disabled=false);return toast("Couldn't save your current log first, so nothing was changed",3500)}
+    // Keep what belongs to the phone rather than the log: the coach chat, the last export date, Claude spend and the food-logging model.
+    const{chat,backupAt,ai,foodModel}=S;S=repair(o);S.chat=chat;S.backupAt=Math.max(+backupAt||0,+S.backupAt||0)||null;aiMerge(ai,S.ai);S.ai=ai;if(foodModel!=null)S.foodModel=foodModel;
+    save();dropOverlay(h);toast(isUndo(x.id)?"Back to how it was before that restore":"Restored to "+lbl(x),2500);render()});
+}
+$("snapsBtn").onclick=()=>snapSheet();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)snapAuto()});
 
 /* ---------- more ---------- */
 function more(){
@@ -1125,8 +1208,8 @@ function more(){
   if($("foodModel"))$("foodModel").onchange=e=>{S.foodModel=e.target.value;save();toast("Food logging now uses "+FOOD_MODELS.find(x=>x[0]===e.target.value)[1])};
   if($("aiPaste"))$("aiPaste").onclick=async()=>{try{const t=((await navigator.clipboard.readText())||"").trim();if(!t)return toast("The clipboard is empty. Copy the key first.");$("aiKey").value=t;$("aiSave").click()}catch(e){toast("Couldn't read the clipboard. Allow pasting when iPhone asks.",3500)}};
   if($("aiSave"))$("aiSave").onclick=()=>{const v=$("aiKey").value.trim();if(!/^sk-ant-/.test(v))return toast("That doesn't look like an Anthropic key (starts with sk-ant-)",3000);try{localStorage.setItem(KKEY,v)}catch(e){return toast("Could not save")}toast("Saved");render()};
-  kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";
-  $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
+  kbSettings();pushCard();$("lastBackup").textContent=S.backupAt?"Last backup: "+new Date(S.backupAt).toLocaleDateString():"No backup yet.";snapInfo();
+  $("myFoods").innerHTML=S.foods.length?S.foods.map(f=>`<div class="li"><div>${esc(f.name)}<small>${esc(f.kcal)} kcal · P ${esc(f.p)} · C ${esc(f.c)} · F ${esc(f.f)} per ${f.unit==="g"?"100 g":esc(f.serving)}${f.barcode?" · barcode "+esc(f.barcode):""}</small></div><button class="x" data-rm="${esc(f.id)}" aria-label="Delete">×</button></div>`).join(""):'<p class="note" style="margin:0">None yet. Add foods from their nutrition labels for exact numbers.</p>';
   $("myFoods").querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{const id=b.dataset.rm,i=S.foods.findIndex(f=>f.id===id),f=S.foods[i];if(!f)return;const codes=Object.keys(S.barcodes).filter(c=>S.barcodes[c]===id);
     S.foods=S.foods.filter(x=>x!==f);for(const c of codes)delete S.barcodes[c];save();render();
     undoable("Deleted "+(f.name||"the food"),()=>{if(!S.foods.some(x=>x.id===id))S.foods.splice(Math.min(i,S.foods.length),0,f);for(const c of codes)if(!S.barcodes[c])S.barcodes[c]=id})});
@@ -1149,13 +1232,17 @@ $("exp").onclick=async()=>{
   try{const file=new File([blob],name,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});S.backupAt=Date.now();save();render();return}}catch(e){if(e&&e.name==="AbortError")return}
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();S.backupAt=Date.now();save();render();
 };
-$("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(j.app!=="fuel-train")throw 0;
+$("imp").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;f.text().then(t=>{const j=JSON.parse(t);if(j.app!=="fuel-train")throw 0;
   const ids=new Set(S.log.map(x=>x.id));S.log=[...S.log,...(j.log||[]).filter(x=>!ids.has(x.id))];
   for(const k of["works","barcodes","days","body","shop","waist","checks","shopx","planx","planw","workx","workw","mj"])S[k]={...(j[k]||{}),...S[k]};
   if(!(S.adj||[]).length&&Array.isArray(j.adj))S.adj=j.adj;if(S.goal==null&&j.goal!=null)S.goal=j.goal;
   const fid=new Set(S.foods.map(x=>x.id));S.foods=[...S.foods,...(j.foods||[]).filter(x=>!fid.has(x.id))];
   const vid=new Set(S.favs.map(x=>x.id));S.favs=[...S.favs,...(j.favs||[]).filter(x=>!vid.has(x.id))];
-  save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
+  if(!kitchenList().length&&j.kitchen&&Array.isArray(j.kitchen.items))S.kitchen=j.kitchen;
+  if(Array.isArray(j.recent))S.recent=[...S.recent,...j.recent.filter(x=>typeof x==="string"&&!S.recent.includes(x))].slice(0,12);
+  aiMerge(S.ai,j.ai);
+  if(S.foodModel==null&&FOOD_MODELS.some(m=>m[0]===j.foodModel))S.foodModel=j.foodModel;
+  S=repair(S);save();toast("Backup restored");render()}).catch(()=>toast("That file is not a Fuel & Train backup"))};
 
 /* ---------- keyboard ----------
    Some iPhones never show the system keyboard inside a Home Screen web app (an iOS bug; even native dialogs get no keyboard).
@@ -1261,11 +1348,12 @@ const RESUME="fueltrain-resume",lsTake=k=>{try{const v=JSON.parse(sessionStorage
 function render(){typing=false;header();({today,food,train:()=>{train();bodyCard()},coach,trends,more})[tab]()}
 {const q=new URLSearchParams(location.search).get("d");if(q&&/^\d{4}-\d{2}-\d{2}$/.test(q)){cur=parse(q);history.replaceState(null,"",location.pathname)}}
 {const r=lsTake(RESUME);if(r&&document.querySelector(`section[data-tab="${r.tab}"]`)){if(/^\d{4}-\d{2}-\d{2}$/.test(r.d))cur=parse(r.d);trainOpen=r.open||null;go(r.tab);scrollTo(0,r.y||0)}else render()}
-pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)stepsPull()});
-document.addEventListener("visibilitychange",()=>{if(document.hidden)pushSync(0,true);else pushSync(1500)});
+snapAuto();pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=new Date();if(iso(t)!==D()&&tab==="today"){cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()}}});
+// After midnight (the app often resumes from memory), move to the new day on every tab if you were looking at "today". A day you picked yourself stays.
+let shownToday=iso(new Date());
+const rollDay=()=>{const t=iso(new Date());if(t===shownToday)return;if(D()===shownToday)cur=parse(t);shownToday=t;render()};
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return pushSync(0,true);rollDay();stepsPull();pushSync(1500)});addEventListener("pageshow",rollDay);addEventListener("focus",rollDay);
 if("serviceWorker" in navigator){
   addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{}));
   // A new version has installed: reload into it, but never while you're in the middle of something, and come back to the same place.
@@ -1296,5 +1384,5 @@ if(window.visualViewport)visualViewport.addEventListener("resize",later);
 nav.addEventListener("click",()=>setTimeout(fit,50));
 later()})();
 /* Test hook for tests/ (node): does nothing in the app, where FT_TEST is never defined. */
-if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{entries,foodModel,S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses});
+if(typeof FT_TEST==="object"&&FT_TEST)Object.assign(FT_TEST,{entries,foodModel,againList,lastQty,againKey,againFresh,foodById,S:()=>S,iso,parse,addDays,tot,goalOf,adjOf,dtype,dayDone,fullDay,avg7,weightRate,planOf,planState,suggest,mjNext,mjDoses,repair,snapOld,hasData,aiMerge});
 })();

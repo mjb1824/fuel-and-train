@@ -29,6 +29,7 @@ test("19 Dec bug check fixes",{skip:pw?false:"Playwright is not installed (npm i
       s.log.push({id:X("log id"),date:TODAY,meal:"Lunch",name:"Odd entry",foodId:"my-protein-bar",qty:X("qty"),qtyTxt:"1 bar",kcal:100,p:1,c:1,f:1,fib:0,ts:5});
       s.favs=[{id:X("fav id"),name:"Odd fav",entries:[{name:"a",kcal:10,p:1,c:1,f:1}]}];
       s.foods.push({id:"odd-food",name:"Odd food",unit:"g",kcal:X("food kcal"),p:X("food p"),c:1,f:1,fib:0,src:"label"});
+      s.adj=[{from:"2026-12-01",kcal:X("adj")},{from:"2026-12-02",kcal:"-200"}];
       const{ctx,page,problems}=await open(browser,srv.url);
       try{await go(page,"more");
         await page.setInputFiles("#imp",{name:"b.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(s))});
@@ -37,10 +38,15 @@ test("19 Dec bug check fixes",{skip:pw?false:"Playwright is not installed (npm i
         await page.locator("button.ent",{hasText:"Odd entry"}).click(); // the entry is still there and opens
         await page.waitForSelector("#eDel");
         await page.evaluate(()=>document.querySelectorAll(".sheet").forEach(s=>s.remove()));
-        await page.click('#diary [data-add="Lunch"]');await page.click('#aMode button[data-m="meal"]');
+        await page.click('#diary [data-add="Lunch"]');await page.click('#aMode button[data-m="food"]');
+        assert.equal(await page.locator("#aRes [data-f]",{hasText:"Odd food"}).count(),1,"food listed in Foods");
+        assert.ok(await page.locator("#aRes [data-ag]").count()>0,"Often and Recent rows listed");
+        await page.click('#aMode button[data-m="meal"]');
         assert.equal(await page.locator(".favrow",{hasText:"Odd fav"}).count(),1,"favourite listed");
         await page.evaluate(()=>document.querySelectorAll(".sheet").forEach(s=>s.remove()));
         await go(page,"more");assert.match(await page.locator("#myFoods").innerText(),/Odd food/);
+        await go(page,"trends");const tg=await page.locator("#tgCard").innerText();
+        assert.doesNotMatch(tg,/\d-200/,"adjustment is added, not glued on: "+tg);
         assert.equal(await page.evaluate(()=>window.PWN),undefined,"no code ran");
         assert.deepEqual(problems,[])}finally{await ctx.close()}});
 

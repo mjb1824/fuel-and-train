@@ -191,3 +191,13 @@ test("damaged data is repaired into a fresh copy, and daily snapshots keep the n
   a.aiMerge(ai,null);a.aiMerge(ai,{"2026-12":{usd:0.9,n:12}});assert.equal(ai["2026-12"].n,12);
   assert.equal(a.hasData(a.repair({})),false);assert.equal(a.hasData(a.repair({body:{"2026-12-01":90}})),true);
 });
+
+test("a calorie adjustment saved as text is added as a number (bug check 21 Dec)",()=>{
+  const d="2026-12-16",seed=seedBackup();
+  seed.adj=[{from:"2026-12-01",kcal:"-200"},{from:"2026-12-20",kcal:"<img src=x>"}];
+  const a=loadApp({data:seed}),plan=a.get("TYPES")[a.dtype(d)][1];
+  assert.strictEqual(a.adjOf(d),-200);assert.strictEqual(a.goalOf(d),plan-200);
+  eq(a.S().adj,[{from:"2026-12-01",kcal:-200}]);
+  assert.equal(a.S().bad.adj.length,2,"the original is kept aside");
+  eq(a.repair({adj:[{from:"2026-12-01",kcal:"150"}]}).adj,[{from:"2026-12-01",kcal:150}]); // snapshots and Restore use the same repair
+});

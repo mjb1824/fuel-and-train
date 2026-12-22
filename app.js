@@ -29,7 +29,7 @@ const repair=o=>{if(!o||typeof o!=="object"||Array.isArray(o))o=null;o=Object.as
  for(const d in o.days){const y=o.days[d];if(!y||typeof y!=="object"||Array.isArray(y)){bad("days."+d,y);delete o.days[d]}else if(y.type!=null&&!TYPES[y.type]){bad("type."+d,y.type);delete y.type}}
  for(const k in o.works){const w=o.works[k];if(!w||typeof w!=="object"||!PROG[w.kind]){bad("works."+k,w);delete o.works[k]}}
  for(const m of[o.workx,o.workw])for(const k in m){const W=m[k];if(W&&Array.isArray(W.acts)&&W.acts.some(a=>!Array.isArray(a)||!PROG[a[0]])){bad("acts."+k,W.acts);W.acts=W.acts.filter(a=>Array.isArray(a)&&PROG[a[0]])}}
- {const a=o.adj.filter(x=>x&&typeof x==="object"&&typeof x.from==="string"&&isFinite(x.kcal));if(a.length!==o.adj.length){bad("adj",o.adj);o.adj=a}}
+ {const a=o.adj.filter(x=>x&&typeof x==="object"&&typeof x.from==="string"&&isFinite(x.kcal));if(a.length!==o.adj.length){bad("adj",o.adj);o.adj=a}for(const x of o.adj)x.kcal=+x.kcal} // a number saved as text ("-200") would be glued onto the target, not added
  {const f=o.favs.filter(x=>x&&typeof x==="object"&&Array.isArray(x.entries));if(f.length!==o.favs.length){bad("favs",o.favs.filter(x=>!f.includes(x)));o.favs=f}}
  return o};
 S=repair(S);
@@ -117,7 +117,7 @@ const dayO=d=>S.days[d]||{};
 const dtype=d=>dayO(d).type||(dayO(d).padel?"very":DAYS[parse(d).getDay()].t);
 const entries=d=>S.log.filter(e=>e.date===d);
 // Calorie target = plan target for the day type + any adjustment applied from a date onwards (Trends → Calorie targets).
-const adjOf=d=>{let a=0;for(const x of S.adj||[])if(x.from<=d)a=x.kcal;return a};
+const adjOf=d=>{let a=0;for(const x of S.adj||[])if(x.from<=d)a=+x.kcal||0;return a};
 const goalOf=d=>TYPES[dtype(d)][1]+adjOf(d);
 // A day is complete once it's over (after midnight) and has food logged.
 const dayDone=d=>d<iso(new Date())&&entries(d).length>0;

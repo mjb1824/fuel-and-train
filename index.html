@@ -87,27 +87,24 @@ nav button.on{color:var(--green)}
 .results button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:500;gap:8px;min-height:44px}
 .results button span{color:var(--mute);font-size:13px;white-space:nowrap}
 .results button.sel{background:var(--panel)}
+.results button{align-items:center}.results button .tag{flex:none}.results button.again div{min-width:0}.results button small{display:block;color:var(--mute);font-size:13px;font-weight:400;margin-top:2px}.results button .plus{flex:none;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-size:20px;font-weight:700;line-height:30px;text-align:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .preview{background:var(--panel);border-radius:10px;padding:10px;font-size:14px;margin:8px 0}
 input,textarea,select{touch-action:auto;-webkit-user-select:text;user-select:text}
 textarea{padding:10px;min-height:0;resize:vertical;line-height:1.35;display:block}
 .sh-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.sh-h h2{margin:0}
 .askh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.askh h2{margin:0}
-.askrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.askrow button{flex:1 1 auto}
 .fixrow{display:flex;gap:8px;margin-top:10px;align-items:stretch}.fixrow input,.fixrow textarea{flex:1}.fixrow button{flex:none}
 .mrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .lbl{font-size:13px;display:block;margin-top:8px}
 .banner{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--panel);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}.banner button{flex:none}
 .tag.ai{background:var(--fat);color:#fff}.tag.warn{background:var(--red);color:#fff}
 button.li.ent{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-weight:400;padding:9px 0;min-height:0}
-.okb{color:var(--green);border-color:var(--green)}
-.logbtns{display:flex;gap:4px}
 .padel{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:14px;font-weight:600;flex-wrap:wrap}.padel input,.rvx input,.rv input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--green);flex:none}
 .rv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.rv small{display:block;color:var(--mute);font-size:12px}.rv.off{opacity:.45}
 .rv .amt{display:flex;align-items:center;gap:4px}.rv .amt input{width:72px;min-height:38px;text-align:right}.rv .amt span{font-size:12px;color:var(--mute);max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rvx{display:flex;gap:10px;align-items:center;padding:8px 0;font-size:15px}
 .revimg{width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-bottom:8px}
-.shi{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}.shi label{flex:1;border:0!important}.shi.done span{text-decoration:line-through;color:var(--mute)}.shi .x{width:30px;min-height:30px;font-size:15px;border:0;color:var(--mute)}
 .ck{margin-top:10px}.ck>span{font-size:14px;font-weight:600}.ck .seg{margin-top:4px}.ck .seg button{min-width:40px}.ck small{font-size:12px;color:var(--mute)}
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{min-height:34px;font-size:13px;padding:0 10px}
 .chat{margin-top:10px;display:flex;flex-direction:column;gap:8px}.chat .u{align-self:flex-end;background:var(--green);color:#fff;border-radius:14px 14px 4px 14px;padding:8px 12px;max-width:85%;font-size:15px}
@@ -116,7 +113,7 @@ button.li.ent{width:100%;text-align:left;border:0;border-bottom:1px solid var(--
 .spin{width:34px;height:34px;border:4px solid var(--line);border-top-color:var(--green);border-radius:50%;animation:sp 1s linear infinite;margin:6px auto}.spin.sm{width:16px;height:16px;border-width:3px;display:inline-block;vertical-align:-3px;margin:0 6px 0 0}@keyframes sp{to{transform:rotate(360deg)}}
 .busy>div{text-align:center;margin:auto;border-radius:18px;max-width:300px;padding:20px}
 .rest{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px));z-index:15;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 14px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}.rest b{font-variant-numeric:tabular-nums;font-size:18px}.rest button{min-height:34px;background:transparent;color:inherit;border-color:rgba(127,127,127,.5);font-size:13px;padding:0 10px}
-.exn{white-space:normal!important;padding-top:10px!important;border-bottom:0!important}.sug{font-size:12px;color:var(--mute)}.sug.up,.upc{color:var(--green);font-weight:700}.sn{font-size:11px;color:var(--mute);line-height:2.6}
+.sug{font-size:12px;color:var(--mute)}.sug.up,.upc{color:var(--green);font-weight:700}.sn{font-size:11px;color:var(--mute);line-height:2.6}
 .str{padding:7px 0;border-bottom:1px solid var(--line)}.str small{display:block;font-size:13px;color:var(--mute)}
 .cols b.gap{display:block;height:0;border-top:2px dotted var(--mute);opacity:.5}
 .thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.thumbs button{padding:0;border:0;position:relative;min-height:0;border-radius:10px;overflow:hidden;aspect-ratio:3/4;background:var(--panel)}.thumbs img{width:100%;height:100%;object-fit:cover;display:block}.thumbs span{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;border-radius:4px;padding:0 4px}
@@ -145,19 +142,19 @@ details.ckmore{margin-top:12px}details.ckmore summary{font-size:14px;font-weight
 .woex{margin-top:6px}.wor,.worh{display:grid;grid-template-columns:minmax(0,1fr) 62px 40px 44px 28px;gap:4px;margin-top:4px}.wor input{min-height:38px;padding:0 4px;font-size:15px}.wor .x{width:30px;min-height:30px;border:0}.worh{font-size:11px;color:var(--mute);margin:2px 0 6px}
 .wrow{display:flex;align-items:center;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}.wrow .note{margin:0 0 0 auto;white-space:nowrap;padding-left:8px}
 .wrow b{min-width:0;overflow-wrap:anywhere}.wrow .dot,.wrow .tag,.wrow .note{flex:none}
-.donerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.li small.cov{color:var(--carb);font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:calc(100vw - 32px);width:max-content}
 .toast.ut{z-index:65;bottom:calc(148px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px));display:flex;align-items:center;gap:12px;padding:4px 4px 4px 16px;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .toast.ut span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .toast.ut button{flex:none;min-height:44px;min-width:64px;background:none;border:0;color:var(--bg);font-weight:700;font-size:15px;text-decoration:underline;padding:0 12px}
 body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - var(--vgap,0px) + var(--vpad,0px))}
 .vkopen .toast.ut{bottom:calc(var(--vkh,300px) + 10px);z-index:90}
+/* With a sheet open (e.g. Add food), Undo sits at the top so it doesn't cover the list being tapped. */
+body:not(.vkopen):has(.sheet) .toast.ut{top:max(8px,env(safe-area-inset-top));bottom:auto!important;z-index:95}
 @media(max-width:380px){.ringwrap{grid-template-columns:110px minmax(0,1fr)}}
 .talk{width:100%;min-height:64px;font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}.talk span{font-size:24px}
 .listen{display:flex;align-items:flex-end}.listen>div{text-align:center;width:100%}.micbig{width:110px;height:110px;border-radius:50%;font-size:46px;margin:14px auto 6px;display:flex;align-items:center;justify-content:center;background:var(--bg);border:2px solid var(--line)}
 .micbig.on{background:var(--green);border-color:var(--green);animation:mpulse 1.4s ease-in-out infinite}@keyframes mpulse{0%,100%{box-shadow:0 0 0 0 rgba(29,107,68,.45)}50%{box-shadow:0 0 0 16px rgba(29,107,68,0)}}
-.litime{font-weight:600;margin:6px 0}.lisaid{min-height:1.4em;color:var(--mut, #666);margin:4px 0 10px}.said{font-style:italic;margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--green);background:var(--bg);border-radius:6px}
+.litime{font-weight:600;margin:6px 0}.lisaid{min-height:1.4em;color:var(--mute);margin:4px 0 10px}.said{font-style:italic;margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--green);background:var(--bg);border-radius:6px}
 .acth{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:4px 0;min-height:44px;text-align:left;font:inherit}.acth .an{font-weight:700;flex:1}.acth .note{margin:0}.chev{font-size:20px;color:var(--mute);width:16px;text-align:center}
 .act.open{border-color:var(--green)}.actb{padding-top:6px;border-top:1px solid var(--line);margin-top:6px}.arow{display:flex;align-items:center;justify-content:space-between;gap:10px}.arow .mn{width:auto;min-width:110px}
 .ex{border-top:1px solid var(--line);padding:10px 0 4px;margin-top:8px}.exh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.exh .note{margin:0;white-space:nowrap}
@@ -213,10 +210,10 @@ body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - va
   <div class="card" id="aiCard"></div>
   <div class="card" id="pushCard" hidden></div>
   <div class="card" id="kbCard"></div>
-  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
+  <div class="card"><h2>Backup</h2><p class="note" style="margin-top:0">Your log lives only on this phone. Export a backup every week or two; you can also send the file to Claude to analyse or add to your Claude tracker.</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="exp">Export backup</button><label class="sm" style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;min-height:40px">Restore<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lastBackup"></p><p class="note" id="snapInfo"></p><button id="snapsBtn" style="width:100%;margin-top:8px">Daily snapshots</button><p class="note">To keep it in iCloud: Export backup → Save to Files → iCloud Drive.</p><button id="sendWeek" style="margin-top:8px;width:100%">Send my week to the Claude app</button></div>
   <div class="card"><h2>My foods</h2><div id="myFoods"></div><div class="mrow" style="margin-top:8px"><button id="labelFood">Photo of a label</button><button id="newFood">Type in a label</button></div></div>
   <div class="card"><h2>Accuracy</h2><p class="note" style="margin-top:0">Totals are exact sums of what you log. Foods tagged <span class="tag est">est.</span> use standard values; add your own from the label in My foods to replace them. Weigh food raw in grams for the best numbers.</p></div>
-  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 22 · deleting something now shows an Undo button for a few seconds, so a slip of the finger costs nothing. Updates install by themselves when you open the app online.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
+  <div class="card"><h2>App version</h2><p class="note" style="margin-top:0">Version 28 · the app opens at once, even on a weak signal. The coach uses Claude Opus 5.6 and sees what you log during a chat. Updates still install by themselves when you open the app online, and wait until you finish what you are typing.</p><button id="upd" style="margin-top:8px">Check for updates</button><p class="note" id="dispInfo" style="margin:8px 0 0;font-size:12px"></p></div>
   <div class="card"><h2>Install</h2><p class="note" style="margin-top:0">In Safari tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></div>
 </section>
 </main>
@@ -231,8 +228,8 @@ body:has(#kbChip) .toast.ut{bottom:calc(196px + env(safe-area-inset-bottom) - va
 </nav>
 <button id="fab" aria-label="Log food or activity">+</button>
 <div id="sheetHost"></div>
-<script src="data.js?v=22"></script>
-<script src="quotes.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="data.js?v=28"></script>
+<script src="quotes.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

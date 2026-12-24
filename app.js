@@ -40,7 +40,8 @@ const repair=o=>{if(!o||typeof o!=="object"||Array.isArray(o))o=null;o=Object.as
  {const f=o.favs.filter(x=>x&&typeof x==="object"&&Array.isArray(x.entries));if(f.length!==o.favs.length){bad("favs",o.favs.filter(x=>!f.includes(x)));o.favs=f}for(const x of f)for(const e of x.entries)if(isO(e))num(e,"mult","mult."+x.id)}
  return o};
 S=repair(S);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save on this phone")}pushSync()};
+let saveBad=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saveBad=false}catch(e){saveBad=true;toast("Could not save on this phone")}pushSync()};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const allFoods=()=>[...S.foods,...FOODS.filter(f=>!S.foods.some(x=>x.id===f.id))];
@@ -184,15 +185,17 @@ function header(){
 }
 // Fold the quote away once the page is scrolled, so the sticky header stays slim.
 addEventListener("scroll",()=>{const h=document.querySelector("header");if(scrollY>40)h.classList.add("sc");else if(scrollY<4)h.classList.remove("sc")},{passive:true});
-$("prev").onclick=()=>{cur.setDate(cur.getDate()-1);cur=new Date(cur);render()};
-$("next").onclick=()=>{cur.setDate(cur.getDate()+1);cur=new Date(cur);render()};
+// A day picked with the arrows stays, so picking one ends the hold on yesterday (rollDay).
+const picked=()=>{held=false;shownToday=iso(new Date())};
+$("prev").onclick=()=>{picked();cur.setDate(cur.getDate()-1);cur=new Date(cur);render()};
+$("next").onclick=()=>{picked();cur.setDate(cur.getDate()+1);cur=new Date(cur);render()};
 $("dTitle").onclick=()=>{const t=new Date();cur=new Date(t.getFullYear(),t.getMonth(),t.getDate());render()};
 function go(t){tab=t;$("nav").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.go===t));document.querySelectorAll("section[data-tab]").forEach(s=>s.classList.toggle("on",s.dataset.tab===t));scrollTo(0,0);render()}
 $("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>go(b.dataset.go));
 
 /* ---------- small UI helpers ---------- */
 function overlay(html){const host=document.createElement("div");host.innerHTML=html;document.body.appendChild(host);return host}
-function dropOverlay(host){if(host&&host.parentNode)host.parentNode.removeChild(host)}
+function dropOverlay(host){if(host&&host.parentNode){host.parentNode.removeChild(host);settle()}}
 function sheet(title,inner,z){const host=overlay(`<div class="sheet" style="z-index:${z||30}"><div><div class="sh-h"><h2>${title}</h2><button class="x" data-close aria-label="Close">×</button></div>${inner}</div></div>`);
   host.querySelector("[data-close]").onclick=()=>dropOverlay(host);host.firstChild.onclick=e=>{if(e.target===host.firstChild)dropOverlay(host)};
   host.q=s=>host.querySelector(s);return host}
@@ -254,8 +257,10 @@ function busy(msg){const ac=new AbortController();const h=overlay(`<div class="s
 function aiError(e){if(!e)return;if(e.message==="nokey")return needKey();if(e.name==="AbortError")return;toast(e.message,4000)}
 
 /* photo capture: shrink on the phone before sending */
-function pickPhoto(side){return new Promise((ok,no)=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.style.display="none";document.body.appendChild(i);
-  i.onchange=()=>{const f=i.files[0];i.remove();if(!f)return no(new Error("none"));shrink(f,side||1568).then(ok,no)};i.oncancel=()=>{i.remove();no(new Error("none"))};i.click()})}
+function pickPhoto(side){return new Promise((ok,no)=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.style.display="none";document.querySelectorAll("body>input[type=file]").forEach(x=>x.remove());i.dataset.t=Date.now();document.body.appendChild(i);setTimeout(settle,301e3);
+  const gone=()=>{i.remove();settle()};
+  i.onchange=()=>{const f=i.files[0];if(!f){gone();return no(new Error("none"))}shrink(f,side||1568).then(ok,no).finally(gone)}; // stays in the page while the photo is prepared, so midTask() knows
+  i.oncancel=()=>{gone();no(new Error("none"))};i.click()})}
 async function shrink(file,maxSide){
   const url=URL.createObjectURL(file);
   try{const img=await new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error("That photo could not be opened."));im.src=url});
@@ -300,7 +305,8 @@ async function stepsPull(force){const c=pushCfg(),hk=hkCfg();if(!c||!c.id||!hk.k
     for(const[d,n]of Object.entries(j.steps||{})){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!(n>=0))continue;const o=dayO(d);
       if(o.steps==null||o.stepsSrc!=="manual"||n>o.steps){if(o.steps!==n||o.stepsSrc!=="health"){S.days[d]={...o,steps:n,stepsSrc:"health"};ch=true}}}
     if(j.at&&j.at!==hk.last){hkSet({...hkCfg(),last:j.at});ch=true}
-    if(ch){save();render()}}catch(e){}}
+    // Something typed and not saved yet stays: only the steps box is refreshed then.
+    if(ch){save();if(!unsaved())render();else if(tab==="train"&&!typed.has($("steps"))){const x=$("steps");x.dataset.was=x.value=dayO(D()).steps??""}}}catch(e){}}
 async function hkSheet(){
   const c=pushCfg();if(!c||!c.id)return toast("Turn on Reminders in More first. Steps use the same server.",3500);
   let hk=hkCfg();
@@ -440,7 +446,7 @@ function reviewSheet(data,msgs,j,img,said){
     h.querySelectorAll("[data-act]").forEach(c=>{if(!c.checked)return;const a=data.activities[+c.dataset.act];if(!PROG[a.kind])return;const k=d+"_"+a.kind,w=S.works[k]||{};S.works[k]={...w,date:d,kind:a.kind,done:true,minutes:Math.max(w.minutes||0,r0(a.minutes)),ts:Date.now()};n++});
     if(h.q("#rvW")&&h.q("#rvW").checked){S.body[d]=r1(data.weight);n++}
     if(h.q("#rvS")&&h.q("#rvS").checked){S.days[d]={...dayO(d),steps:r0(data.steps)};n++}
-    save();dropOverlay(h);toast(n?"Logged "+n+(n===1?" item":" items"):"Nothing selected");render();
+    save();dropOverlay(h);toast(n?"Logged "+n+(n===1?" item":" items")+(d===D()?"":" on "+dayName(d)):"Nothing selected",n&&d!==D()?3000:0);render();
   };
   const fix=t=>{dropOverlay(h);runParse([...msgs,{role:"assistant",content:j.content},{role:"user",content:"Correction: "+t+"\nReturn the full corrected result."}],img,said)};
   h.q("#rvFixGo").onclick=()=>{const t=h.q("#rvFix").value.trim();if(!t)return toast("Type what to fix");fix(t)};
@@ -515,11 +521,14 @@ function addWorkout(d){
     <div class="seg" id="awK">${ks.map((k,i)=>`<button data-k="${k}" class="${i===0?"on":""}">${esc(PROG[k].n.replace(/ ·.*$/,""))}</button>`).join("")}</div>
     <label class="lbl">Minutes<input id="awM" type="number" inputmode="numeric" value=""></label>
     <button class="pri" id="awGo" style="width:100%;margin-top:12px">Add</button>`);
-  let k=ks[0];const defMin=k=>{const a=P.acts.find(x=>x[0]===k);return a?a[1]:k==="padel"?90:PROG[k].time?parseInt(PROG[k].time)||30:30};
+  const forToday=d===iso(new Date());let k=ks[0];const defMin=k=>{const a=P.acts.find(x=>x[0]===k);return a?a[1]:k==="padel"?90:PROG[k].time?parseInt(PROG[k].time)||30:30};
   h.q("#awM").value=defMin(k);
   h.querySelectorAll("#awK [data-k]").forEach(b=>b.onclick=()=>{k=b.dataset.k;h.querySelectorAll("#awK [data-k]").forEach(x=>x.classList.toggle("on",x===b));h.q("#awM").value=defMin(k)});
-  h.q("#awGo").onclick=()=>{const m=+h.q("#awM").value||0,w=S.works[d+"_"+k]||{};S.works[d+"_"+k]={...w,date:d,kind:k,done:true,minutes:m,ts:Date.now()};
-    vkClose();save();dropOverlay(h);toast(PROG[k].ex?"Added. Log your sets in Train":"Added "+PROG[k].n.replace(/ ·.*$/,""),2400);render()};
+  h.q("#awGo").onclick=()=>{if(forToday)d=shownToday; // it says "today": left open overnight, that is the new day. A day it names stays.
+    const m=+h.q("#awM").value||0,w=S.works[d+"_"+k]||{};S.works[d+"_"+k]={...w,date:d,kind:k,done:true,minutes:m,ts:Date.now()};
+    vkClose();save();dropOverlay(h);toast(PROG[k].ex?"Added. Log your sets in Train":"Added "+PROG[k].n.replace(/ ·.*$/,""),2400);
+    if(d===shownToday&&d<iso(new Date())&&PROG[k].ex){trainOpen=k;if(tab!=="train")return go("train")} // just after midnight: open it, so its sets go on the same day
+    render()};
 }
 
 /* ---------- edit the day's workouts ---------- */
@@ -665,7 +674,8 @@ function kitchenReview(data,said){
     <button class="pri" id="kSave" style="width:100%;margin-top:12px">Save</button>`);
   h.q("#kSave").onclick=()=>{S.kitchen={items:nw.map(({name,qty,place})=>({name,qty,place})),at:Date.now()};save();dropOverlay(h);toast("Kitchen updated");render()};
 }
-function guessMeal(){const h=new Date().getHours();return h<11?"Breakfast":h<15?"Lunch":h<18?"Snacks":"Dinner"}
+// Still finishing yesterday's log just after midnight (see rollDay): that's a late dinner, not breakfast.
+function guessMeal(){const h=new Date().getHours();if(h<4&&D()===shownToday&&shownToday<iso(new Date()))return"Dinner";return h<11?"Breakfast":h<15?"Lunch":h<18?"Snacks":"Dinner"}
 function editSheet(e){
   const by=foodById(),f=e.foodId&&by[e.foodId],byQty=!!(f&&e.qty),mult=e.mult||1;
   const items=!byQty&&Array.isArray(e.items)&&e.items.length?e.items.map(([id,q])=>[id,q]):null;
@@ -719,7 +729,7 @@ function addSheet(meal,preset,presetAmt,startMode){
   host.innerHTML=`<div class="sheet" id="sh"><div><div class="sh-h"><h2>Add to <select id="aMeal" style="width:auto;display:inline-block;font-weight:700">${MEALS.map(m=>`<option ${m===meal?"selected":""}>${m}</option>`).join("")}</select></h2><button class="x" id="shX" aria-label="Close">×</button></div>
   <div class="seg" id="aMode">${[["food","Foods"],["meal","Favourites & meals"],["quick","Quick add"]].map(([m,l])=>`<button data-m="${m}" class="${m===mode?"on":""}">${l}</button>`).join("")}</div>
   <div id="aBody"></div></div></div>`;
-  const close=()=>host.innerHTML="";
+  const close=()=>{vkClose();host.innerHTML=""};
   $("shX").onclick=close;$("sh").onclick=e=>{if(e.target.id==="sh")close()};
   $("aMode").querySelectorAll("button").forEach(b=>b.onclick=()=>{mode=b.dataset.m;$("aMode").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));body()});
   function body(){
@@ -821,12 +831,12 @@ function train(){
       const kg=q("kg"),rp=q("reps");if(kg&&s.kg!=null){if(![...kg.options].some(o=>+o.value===+s.kg))kg.add(new Option(s.kg+" kg",s.kg));kg.value=s.kg}if(rp&&s.reps)rp.value=s.reps})}
     store();toast("Filled in from last time and saved. Change anything that's different.",2800)};
   el.querySelectorAll('select[data-f="reps"]').forEach(i=>{i.dataset.was=i.value;i.addEventListener("change",()=>{
-    const was=i.dataset.was;i.dataset.was=i.value;if(!i.value||was||d!==iso(new Date()))return;
+    const was=i.dataset.was;i.dataset.was=i.value;if(!i.value||was||d!==shownToday&&d!==iso(new Date()))return;
     const later=[...el.querySelectorAll(`select[data-f="reps"][data-e="${CSS.escape(i.dataset.e)}"]`)].filter(x=>+x.dataset.i>+i.dataset.i&&x.value);
     if(!later.length)rest(90)})});
 }
 function bodyCard(){const d=D(),o=dayO(d);
-  $("steps").value=o.steps??"";$("weight").value=S.body[d]??"";$("waist").value=S.waist[d]??"";
+  $("steps").value=o.steps??"";$("weight").value=S.body[d]??"";$("waist").value=S.waist[d]??"";for(const k of["steps","weight","waist"])$(k).dataset.was=$(k).value;
   const hk=hkCfg();$("hkRow").innerHTML=hk.key?`<span class="note" style="margin:0">Steps come from Apple Health${hk.last?" · last update "+new Date(hk.last).toLocaleString(undefined,{weekday:"short",hour:"2-digit",minute:"2-digit"}):" · waiting for the first update"}${o.stepsSrc==="health"?" ✓":""}</span><button class="linkb" id="hkSet">Setup</button>`
     :`<button class="sm" id="hkSet">Get steps from Apple Health</button>`;
   $("hkSet").onclick=hkSheet;stepsPull()}
@@ -862,7 +872,7 @@ function coach(){
   <p class="note">Saves as you tap or type; no button needed. Claude reads it for your Coach review: pain, tiredness and side effects change its advice.</p>
   <button class="sm danger" id="ckClr" style="margin-top:4px" ${S.checks[d]?"":"hidden"}>Clear this check-in</button>`;
   const cur_={...c,side:[...(c.side||[])]};
-  const ckSave=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),note:$("ckNote").value.trim(),ts:Date.now()};save();$("ckSaved").hidden=false;$("ckClr").hidden=false};
+  const ckSave=()=>{S.checks[d]={...cur_,painWhere:$("ckWhere").value.trim(),note:$("ckNote").value.trim(),ts:Date.now()};ckAt=Date.now();save();$("ckSaved").hidden=false;$("ckClr").hidden=false};
   $("ckClr").onclick=()=>{vkClose();const old=S.checks[d];if(!old)return;delete S.checks[d];save();render();undoable("Check-in cleared",()=>{const c=S.checks[d];if(c&&(["energy","hunger","pain","sleep","mood"].some(k=>c[k]!=null)||(c.side||[]).length||c.note||c.painWhere))return false;S.checks[d]=old})};
   $("cCheck").querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=k==="pain"?b.dataset.v:+b.dataset.v;cur_[k]=cur_[k]===v?undefined:v;$("cCheck").querySelectorAll(`[data-k="${k}"]`).forEach(x=>x.classList.toggle("on",(k==="pain"?x.dataset.v:+x.dataset.v)===cur_[k]));if(k==="pain")$("ckWhere").hidden=!cur_.pain||cur_.pain==="None";ckSave()});
   $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on");ckSave()});
@@ -1002,15 +1012,16 @@ function scanFlow(onFood){
     }catch(e){msg(e&&e.name==="NotAllowedError"?"Camera access was blocked. Allow it in Settings → Safari → Camera, or type the numbers below.":"The camera could not start here. Type the numbers under the barcode instead.")}
   })();
 }
+let looking=false; // waiting for the food database, with no sheet on screen
 async function resolveCode(code,onFood){
   const fs=allFoods(),known=S.barcodes[code]&&fs.find(f=>f.id===S.barcodes[code]);
   if(known){toast(known.name);onFood(known);return}
   toast("Looking up "+code+"…");
-  let p=null,status="none";
+  let p=null,status="none";looking=true;
   try{
     const r=await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,product_name_en,product_name_he,brands,nutriments,serving_size,serving_quantity",{headers:{Accept:"application/json"}});
     if(r.ok){const j=await r.json();if(j&&j.status===1&&j.product){p=j.product;status="found"}else status="missing"}else status=r.status===404?"missing":"error";
-  }catch(e){status="offline"}
+  }catch(e){status="offline"}finally{looking=false}
   productSheet(code,p,status,onFood);
 }
 function productSheet(code,p,status,onFood,extra){
@@ -1130,22 +1141,26 @@ function targetsCard(){
 }
 const lastNFrom=(end,n)=>{const a=[];for(let i=Math.ceil(n);i>=0;i--)a.push(addDays(end,-i));return a};
 /* progress photos (IndexedDB, stay on the phone) */
-let idbWarned=false;
-const idb=()=>new Promise((ok,no)=>{let done=false,tm;const r=indexedDB.open("fueltrain",2);
+// An older copy of the app still open (for example in a Safari tab) can block the upgrade. Only the first open gets a "blocked" event; later ones queue behind it
+// in silence, so every open has its own timer: give up after 3 s when blocked, 9 s otherwise. The place that asked says why (idbWhy).
+let idbBlocked=false;
+const idb=()=>new Promise((ok,no)=>{let done=false,mine=false,n=0;const r=indexedDB.open("fueltrain",2);
+  const end=()=>{clearInterval(tm);if(mine)idbBlocked=false},tm=setInterval(()=>{if(!idbBlocked&&++n<3)return;clearInterval(tm);done=true;no(new Error(idbBlocked?"blocked":"slow"))},3000);
   r.onupgradeneeded=()=>{const db=r.result;for(const n of["photos","snaps"])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:"id"})};
-  r.onsuccess=()=>{clearTimeout(tm);const db=r.result;if(done)return db.close();done=true;db.onversionchange=()=>db.close();ok(db)};
-  r.onerror=()=>{clearTimeout(tm);done=true;no(r.error)};
-  // An older copy of the app still open (for example in a Safari tab) can block the upgrade: give up after 3 s and say why.
-  r.onblocked=()=>{tm=setTimeout(()=>{if(done)return;done=true;if(!idbWarned){idbWarned=true;toast("Another copy of the app is open, maybe in Safari. Close it to see photos and snapshots.",4500)}no(new Error("blocked"))},3000)}});
+  r.onsuccess=()=>{end();const db=r.result;if(done)return db.close();done=true;db.onversionchange=()=>db.close();ok(db)};
+  r.onerror=()=>{end();done=true;no(r.error)};
+  r.onblocked=()=>{mine=idbBlocked=true}});
+const idbWhy=(what,e)=>e&&e.message==="blocked"?`Another copy of the app is open, maybe in Safari, so your ${what} can't open. They are not lost. Close the other copy and try again.`:`Your ${what} couldn't be opened on this phone just now. Close the app, open it again and try once more.`;
 const idbDo=(mode,fn,name="photos")=>idb().then(db=>new Promise((ok,no)=>{const tx=db.transaction(name,mode),q=fn(tx.objectStore(name));tx.oncomplete=()=>{db.close();ok(q.result)};tx.onerror=tx.onabort=()=>{db.close();no(tx.error||q.error)}}));
 async function photos(){
-  const el=$("photos");let ps=[];try{ps=(await idbDo("readonly",s=>s.getAll())).sort((a,b)=>a.date<b.date?1:-1)}catch(e){}
+  const el=$("photos");let ps=[];try{ps=(await idbDo("readonly",s=>s.getAll())).sort((a,b)=>a.date<b.date?1:-1)}catch(e){
+    el.innerHTML=`<p class="note" style="margin-top:0">${idbWhy("photos",e)}</p><button class="sm" id="phTry">Try again</button>`;$("phTry").onclick=()=>{el.innerHTML='<p class="note" style="margin-top:0">Opening your photos…</p>';photos()};return}
   el.innerHTML=`<div class="thumbs">${ps.map(p=>`<button data-ph="${p.id}"><img src="${p.url}" alt="Progress photo ${p.date}"><span>${parse(p.date).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</span></button>`).join("")}</div>${ps.length?"":'<p class="note" style="margin-top:0">Same spot, same light, every 2 weeks. Photos stay on this phone and are not in backups.</p>'}`;
   el.querySelectorAll("[data-ph]").forEach(b=>b.onclick=()=>{const p=ps.find(x=>x.id===b.dataset.ph);const h=sheet(parse(p.date).toLocaleDateString(),`<img src="${p.url}" alt="" style="width:100%;border-radius:12px"><button class="sm danger" id="phDel" style="margin-top:10px">Delete photo</button>`);
     h.q("#phDel").onclick=async()=>{try{await idbDo("readwrite",s=>s.delete(p.id))}catch(e){return toast("Couldn't delete the photo",2500)}dropOverlay(h);photos();
       undoable("Photo deleted",async()=>{await idbDo("readwrite",s=>s.put(p));photos()})}});
 }
-$("phAdd").onclick=async()=>{try{const img=await pickPhoto();await idbDo("readwrite",s=>s.put({id:uid(),date:D(),url:img.url}));toast("Photo saved");photos()}catch(e){if(e&&e.message!=="none")toast("Could not save the photo")}};
+$("phAdd").onclick=async()=>{const d=D(),at=Date.now(),day=()=>d===was&&!sameNight(at)?D():d,was=shownToday;try{const img=await pickPhoto(),date=day();await idbDo("readwrite",s=>s.put({id:uid(),date,url:img.url}));toast("Photo saved");photos()}catch(e){if(e&&e.message!=="none")toast(e.message==="blocked"?"Photo not saved. "+idbWhy("photos",e):"Could not save the photo",e.message==="blocked"?6000:0)}};
 
 /* automatic daily snapshots (IndexedDB, stay on the phone): how the whole log looked when the app was first opened each day, last SNAPN days,
    plus the newest UNDON "before a restore" copies, saved each time a snapshot is restored, so a restore can be undone. Not a replacement for Export: a lost phone loses them too. */
@@ -1158,18 +1173,22 @@ const aiMerge=(dst,src)=>{if(!src||typeof src!=="object")return;for(const m in s
   if(!dst[m]||b.n>(+dst[m].n||0))dst[m]=b}};
 const snapData=()=>{const{chat,...d}=S;return JSON.stringify(d)};
 const hasData=o=>o.log.length>0||["works","body","checks","mj","waist"].some(k=>Object.keys(o[k]).length>0);
-let snapBusy=null;
+let snapBusy=null,snapWarned=false;
 const snapAuto=()=>snapBusy||(snapBusy=(async()=>{if(!window.indexedDB||!hasData(S))return;const d=iso(new Date()),data=snapData(),n=S.log.length;
   try{const ks=await idbDo("readonly",s=>s.getAllKeys(),"snaps");if(ks.includes(d))return;
     await idbDo("readwrite",s=>s.put({id:d,at:Date.now(),n,data}),"snaps");if(tab==="more")snapInfo();
-    const old=snapOld([...ks,d]);if(old.length)await idbDo("readwrite",s=>{old.forEach(k=>s.delete(k));return s.count()},"snaps")}catch(e){}})().finally(()=>{snapBusy=null}));
-const snapList=async()=>{try{return(await idbDo("readonly",s=>s.getAll(),"snaps")).filter(x=>x&&typeof x.data==="string")}catch(e){return[]}};
-async function snapInfo(){const el=$("snapInfo");if(!el)return;const l=(await snapList()).filter(x=>isDay(x.id));let per=null;
+    const old=snapOld([...ks,d]);if(old.length)await idbDo("readwrite",s=>{old.forEach(k=>s.delete(k));return s.count()},"snaps")}catch(e){if(e&&e.message==="blocked"&&!snapWarned){snapWarned=true;toast(idbWhy("photos and daily snapshots",e),6000)}}})().finally(()=>{snapBusy=null}));
+const snapList=async()=>(await idbDo("readonly",s=>s.getAll(),"snaps")).filter(x=>x&&typeof x.data==="string");
+async function snapInfo(){const el=$("snapInfo");if(!el)return;let l,per=null;try{l=(await snapList()).filter(x=>isDay(x.id))}catch(e){el.textContent=idbWhy("daily snapshots",e);return}
   try{per=navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():null}catch(e){}
   const nw=l.map(x=>x.id).sort().pop();
   el.textContent=(l.length?`Daily snapshots: ${l.length} kept on this phone, newest ${parse(nw).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"})}.`:"Daily snapshots start the first time you open the app on a day with something logged.")+" They stay on this phone, so keep exporting too."+(per===true?" This phone has agreed not to clear the app's storage.":"")}
+let snapOpening=false;
 async function snapSheet(){
-  const l=(await snapList()).filter(x=>isDay(x.id)||isUndo(x.id)).sort((a,b)=>isUndo(a.id)!==isUndo(b.id)?(isUndo(a.id)?-1:1):isUndo(a.id)?b.at-a.at:a.id<b.id?1:-1);
+  if(snapOpening)return;snapOpening=true;let all,b=null;const tm=setTimeout(()=>{b=busy("Opening your snapshots…");b.signal.addEventListener("abort",()=>{snapOpening=false})},400); // normally instant; a second tap while waiting does nothing
+  try{all=await snapList()}catch(e){if(!(b&&b.signal.aborted))sheet("Daily snapshots",`<p>${idbWhy("daily snapshots",e)}</p>`);return}finally{clearTimeout(tm);if(b)b.done();if(!(b&&b.signal.aborted))snapOpening=false}
+  if(b&&b.signal.aborted)return;
+  const l=all.filter(x=>isDay(x.id)||isUndo(x.id)).sort((a,b)=>isUndo(a.id)!==isUndo(b.id)?(isUndo(a.id)?-1:1):isUndo(a.id)?b.at-a.at:a.id<b.id?1:-1);
   const day=t=>new Date(t).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"}),lbl=x=>isUndo(x.id)?"Before a restore, "+day(x.at):day(parse(x.id));
   const when=x=>new Date(x.at).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});
   const h=sheet("Daily snapshots",`<p class="note" style="margin-top:0">Each day the app keeps a copy of everything as it was when you first opened it that day. If something went wrong, go back to an earlier day. Your log as it is now is saved first, so you can undo.</p>
@@ -1259,6 +1278,7 @@ function vkClose(){
   if(vkRec){try{vkRec.abort()}catch(e){}vkRec=null}
   const k=$("vk");if(k)k.remove();document.body.classList.remove("vkopen");
   if(vkEl){vkEl.classList.remove("vkfocus");vkEl.dispatchEvent(new Event("change",{bubbles:true}));vkEl=null}
+  settle();
 }
 function vkOpen(el){
   vkClose();vkEl=el;el.classList.add("vkfocus");try{el.blur()}catch(e){}
@@ -1342,25 +1362,50 @@ function kbSettings(){const el=$("kbCard");if(!el)return;
   if(ch)save()})();
 
 /* ---------- render ---------- */
-let typing=false; // something typed and not saved yet
-document.addEventListener("input",e=>{if(e.target.matches(TXT))typing=true});
+const TYPE=TXT+",input[type=password]";let typing=false;const typed=new Set(); // something typed and not saved yet, and where (the check-in saves as you type)
+document.addEventListener("input",e=>{if(e.target.matches(TYPE)){typing=true;lastKey=Date.now();if(!e.target.closest("#cCheck"))typed.add(e.target)}});
+// The day the app takes as "today". It stays on yesterday for a while after midnight if you were in the middle of something (rollDay, below).
+let shownToday=iso(new Date()),held=false,lastUse=Date.now(),lastKey=0,ckAt=0; // last touch, last typing, last check-in answer
 const RESUME="fueltrain-resume",lsTake=k=>{try{const v=JSON.parse(sessionStorage.getItem(k)||"null");sessionStorage.removeItem(k);return v}catch(e){return null}};
-function render(){typing=false;header();({today,food,train:()=>{train();bodyCard()},coach,trends,more})[tab]()}
+function render(){typing=false;lastKey=0;typed.clear();header();({today,food,train:()=>{train();bodyCard()},coach,trends,more})[tab]()}
 {const q=new URLSearchParams(location.search).get("d");if(q&&/^\d{4}-\d{2}-\d{2}$/.test(q)){cur=parse(q);history.replaceState(null,"",location.pathname)}}
-{const r=lsTake(RESUME);if(r&&document.querySelector(`section[data-tab="${r.tab}"]`)){if(/^\d{4}-\d{2}-\d{2}$/.test(r.d))cur=parse(r.d);trainOpen=r.open||null;go(r.tab);scrollTo(0,r.y||0)}else render()}
+{const r=lsTake(RESUME);if(r&&document.querySelector(`section[data-tab="${r.tab}"]`)){if(/^\d{4}-\d{2}-\d{2}$/.test(r.d))cur=parse(r.d);if(/^\d{4}-\d{2}-\d{2}$/.test(r.t)&&r.t<shownToday&&+r.u){shownToday=r.t;lastUse=+r.u;held=!!r.held}trainOpen=r.open||null;go(r.tab);scrollTo(0,r.y||0)}else render()}
 snapAuto();pushSync(2000);setTimeout(()=>{aiStatus(true);stepsPull(true)},1200);
-navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);go("today")}});
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.go&&/^\d{4}-\d{2}-\d{2}$/.test(e.data.go)){cur=parse(e.data.go);shownToday=iso(new Date());held=false;go("today")}});
 // After midnight (the app often resumes from memory), move to the new day on every tab if you were looking at "today". A day you picked yourself stays.
-let shownToday=iso(new Date());
-const rollDay=()=>{const t=iso(new Date());if(t===shownToday)return;if(D()===shownToday)cur=parse(t);shownToday=t;render()};
+// Exception: in the middle of something (a sheet, an open workout, unsaved typing) you stay on the day you started it, so a late dinner or workout is
+// saved there. The app moves on when you finish, after HOLD without a touch (left open overnight), and at 04:00 at the latest.
+const HOLD=3*36e5,sameNight=since=>Date.now()-since<HOLD&&new Date().getHours()<4,dayName=d=>parse(d).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
+// A photo being picked counts for 5 minutes at most: older iPhones don't say when you cancel, and leave the picker's input behind.
+const sheetOpen=()=>!!document.querySelector(".sheet")||!!(vkEl&&vkEl.isConnected)||looking||[...document.querySelectorAll("body>input[type=file]")].some(i=>Date.now()-i.dataset.t<3e5);
+const unsaved=()=>[...typed].some(e=>e.isConnected&&e.value!==(e.dataset.was??"")); // dataset.was: the saved value a box was filled with
+// The cursor is in a text box you typed in during the last 2 minutes: drawing the page again would cut the typing off.
+const typingNow=()=>{const a=document.activeElement;return!!a&&a.matches(TYPE)&&Date.now()-lastKey<12e4};
+const midTask=()=>typingNow()||sheetOpen()||tab==="train"&&!!trainOpen||tab==="coach"&&Date.now()-ckAt<12e4||unsaved();
+let dayT=0;const dayToast=t=>{clearTimeout(dayT);document.querySelectorAll(".toast.dy").forEach(x=>x.remove());
+  if(document.querySelector(".toast:not(.ut)")){dayT=setTimeout(dayToast,300,t);return} // let another message (an error, say) finish first
+  toast(t,5000);document.body.lastElementChild.classList.add("dy")};
+const rollDay=()=>{const t=iso(new Date());if(t===shownToday){held=false;return}
+  const was=shownToday,on=D()===was,recent=sameNight(lastUse);
+  if(on&&t>was&&recent&&midTask()){if(!held){held=true;header();dayToast(`It's past midnight. You're still on ${dayName(was)} until you finish this.`)}return}
+  if(!on&&recent&&midTask()){shownToday=t;held=false;header();return} // on a day you picked: nothing to move, so don't disturb what you're doing
+  const open=sheetOpen()||unsaved(),keep=[...typed].filter(e=>e.id&&e.isConnected&&e.value.trim()&&e.value!==(e.dataset.was??"")).map(e=>[e.id,e.value]),told=on&&(held||open);held=false;vkClose(); // the app keyboard writes to the box it was opened on, so close it before the page is drawn again
+  if(on)cur=parse(t);shownToday=t;render();
+  for(const[id,v]of keep){const e=$(id);if(e&&(!e.value||e.value===v)){e.value=v;typing=true;typed.add(e)}} // typed but not saved: put it back, unless the new day has a value there
+  if(told)dayToast(`You're now on ${dayName(t)}.`+(!recent?open?" Check the day before you save what's open.":"":saveBad?"":` Anything you just logged is on ${dayName(was)}.`))};
+for(const ev of["pointerdown","keydown","input"])document.addEventListener(ev,()=>{lastUse=Date.now()},{capture:true,passive:true});
+setInterval(()=>{if(!document.hidden)rollDay()},6e4); // the screen can stay on through midnight, with no event to tell
+function settle(){if(held)setTimeout(rollDay,0)} // called when a tap, or something ending by itself, may have finished it
+document.addEventListener("click",settle,true);
+rollDay();
 document.addEventListener("visibilitychange",()=>{if(document.hidden)return pushSync(0,true);rollDay();stepsPull();pushSync(1500)});addEventListener("pageshow",rollDay);addEventListener("focus",rollDay);
 if("serviceWorker" in navigator){
   addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{}));
   // A new version has installed: reload into it, but never while you're in the middle of something, and come back to the same place.
   if(navigator.serviceWorker.controller){let ready=false;
-    const busyNow=()=>typing||document.querySelector(".sheet,#vk,.toast.ut,body>input[type=file]")||restEnd>Date.now()||coachBusy||reviewBusy;
+    const busyNow=()=>typing||sheetOpen()||document.querySelector(".toast.ut,body>input[type=file]")||restEnd>Date.now()||coachBusy||reviewBusy;
     const swap=()=>{if(!ready||document.hidden)return;if(busyNow())return void setTimeout(swap,3000);
-      ready=false;try{sessionStorage.setItem(RESUME,JSON.stringify({tab,d:D(),open:trainOpen,y:scrollY}))}catch(e){}location.reload()};
+      ready=false;try{sessionStorage.setItem(RESUME,JSON.stringify({tab,d:D(),open:trainOpen,y:scrollY,t:shownToday,u:lastUse,held}))}catch(e){}location.reload()};
     navigator.serviceWorker.addEventListener("controllerchange",()=>{ready=true;swap()});
     document.addEventListener("visibilitychange",swap)}
 }

@@ -36,7 +36,7 @@ test("coach box, edited amounts and odd backups",{skip},async t=>{
 
     await it("typing goes on while the review arrives",null,async({page,ai})=>{
       ai.hold=true;await go(page,"coach");await waitFor(()=>ai.sent.length===1);
-      await page.click("#coQ");await page.keyboard.type("my calf hurts");for(let i=0;i<5;i++)await page.keyboard.press("ArrowLeft");
+      await page.click("#coQ");await page.keyboard.type("my calf hurts");await page.waitForTimeout(500);for(let i=0;i<5;i++)await page.keyboard.press("ArrowLeft");
       const top=()=>page.evaluate(()=>Math.round(document.getElementById("coQ").getBoundingClientRect().top)),y=await top();
       ai.release();await page.waitForSelector("#coTop .review ul");
       assert.ok(Math.abs(await top()-y)<=2,"the box stays where it was on the screen");
@@ -44,7 +44,7 @@ test("coach box, edited amounts and odd backups",{skip},async t=>{
 
     await it("a check-in note goes on while the review arrives",null,async({page,ai})=>{
       ai.hold=true;await go(page,"coach");await waitFor(()=>ai.sent.length===1);
-      await page.evaluate(()=>{document.querySelector(".ckmore").open=true});await page.click("#ckNote");await page.keyboard.type("slept ");
+      await page.evaluate(()=>{document.querySelector(".ckmore").open=true});await page.click("#ckNote");await page.keyboard.type("slept ");await page.waitForTimeout(500); // the header folds first
       const top=()=>page.evaluate(()=>Math.round(document.getElementById("ckNote").getBoundingClientRect().top)),y=await top();
       ai.release();await page.waitForSelector("#coTop .review ul");assert.ok(Math.abs(await top()-y)<=2);
       await page.keyboard.type("badly");assert.equal((await S(page)).checks[TODAY].note,"slept badly")});
@@ -113,4 +113,16 @@ test("coach box, edited amounts and odd backups",{skip},async t=>{
       const o=await S(page);assert.deepEqual(o.works[TODAY+"_A"].sets,{"Seated cable row":[{kg:32.5,reps:12}]});assert.equal(o.body["2026-12-14"],95.5);
       assert.equal(o.bad["body.2026-12-15"],"heavy");assert.equal(o.bad["sets."+TODAY+"_A.Lat pulldown"],"x");assert.equal(o.bad["sets.2026-12-15_B"],"many")});
   }}finally{for(const[,b]of browsers)await b.close();await srv.close()}
+});
+
+test("the folding header settles: the page never keeps jumping by itself",{skip},async()=>{
+  const srv=await serve(),b=await pw.chromium.launch();
+  try{const p=await(await b.newContext({...pw.devices["iPhone 13"],viewport:{width:390,height:664},serviceWorkers:"block"})).newPage();
+    await p.addInitScript(x=>localStorage.setItem("fueltrain-v1",x),JSON.stringify(seedBackup(TODAY)));
+    await p.clock.setFixedTime(NOW);await p.goto(srv.url+"index.html");await p.click('#nav button[data-go="coach"]');
+    for(const y of[41,47,48,49,60,75]){
+      const seen=await p.evaluate(async y=>{const fr=()=>new Promise(r=>requestAnimationFrame(r)),wait=ms=>new Promise(r=>setTimeout(r,ms));scrollTo(0,0);await wait(400);scrollTo(0,y);await wait(600);
+        const s=new Set();for(let i=0;i<30;i++){await fr();s.add(Math.round(scrollY)+"/"+Math.round(document.querySelector("header").offsetHeight))}return[...s]},y);
+      assert.equal(seen.length,1,"scrolled to "+y+": "+seen.join(" "))}
+  }finally{await b.close();await srv.close()}
 });

@@ -19,7 +19,7 @@ test("damaged data is repaired without losing anything",()=>{
   const a=loadApp({raw:CORRUPT.wrongTypes}),S=a.S();
   assert.ok(Array.isArray(S.log)&&Array.isArray(S.foods)&&Array.isArray(S.favs)&&Array.isArray(S.adj));
   for(const k of["works","days","mj"])assert.equal(Object.prototype.toString.call(S[k]),"[object Object]",k);
-  eq(S.bad,{works:[],days:"x",favs:{},mj:[],adj:{}});
+  eq(S.bad,{works:[],days:"x",favs:{},mj:[],adj:{},"body.2026-12-10":"abc"});
   const b=loadApp({raw:CORRUPT.badEntries});
   assert.equal(b.S().log.length,3);eq(b.S().bad,{log:[null]});
   eq(b.tot("2026-12-15"),{kcal:0,p:0,c:0,f:0,fib:0}); // "lots" and null count as 0

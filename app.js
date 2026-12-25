@@ -29,8 +29,11 @@ const repair=o=>{if(!o||typeof o!=="object"||Array.isArray(o))o=null;o=Object.as
  const isO=x=>!!x&&typeof x==="object"&&!Array.isArray(x),isDate=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x),num=(x,k,at)=>{const v=x[k];if(v==null||typeof v==="number")return;if(typeof v==="string"&&v.trim()&&isFinite(v))x[k]=+v;else{bad(at,v);x[k]=null}}; // these numbers go into the page as they are, so they must be numbers
  for(const k in S0){const z=S0[k];if(z===null)continue;const v=o[k],ok=Array.isArray(z)?Array.isArray(v):v&&typeof v==="object"&&!Array.isArray(v);if(!ok){bad(k,v);o[k]=Array.isArray(z)?[]:{}}}
  const bl=o.log.filter(e=>!e||typeof e!=="object");if(bl.length){bad("log",bl);o.log=o.log.filter(e=>e&&typeof e==="object")}
- for(const d in o.days){const y=o.days[d];if(!y||typeof y!=="object"||Array.isArray(y)){bad("days."+d,y);delete o.days[d]}else if(y.type!=null&&!TYPES[y.type]){bad("type."+d,y.type);delete y.type}}
- for(const k in o.works){const w=o.works[k];if(!w||typeof w!=="object"||!PROG[w.kind]||!isDate(w.date)){bad("works."+k,w);delete o.works[k]}else num(w,"minutes","minutes."+k)}
+ for(const d in o.days){const y=o.days[d];if(!y||typeof y!=="object"||Array.isArray(y)){bad("days."+d,y);delete o.days[d]}else if(y.type!=null&&!TYPES[y.type]){bad("type."+d,y.type);delete y.type}if(isO(o.days[d]))num(y,"steps","steps."+d)}
+ for(const k in o.works){const w=o.works[k];if(!w||typeof w!=="object"||!PROG[w.kind]||!isDate(w.date)){bad("works."+k,w);delete o.works[k]}else{num(w,"minutes","minutes."+k);
+  if(w.sets!=null){if(!isO(w.sets)){bad("sets."+k,w.sets);delete w.sets}else for(const n in w.sets){const a=w.sets[n],at="sets."+k+"."+n,f=Array.isArray(a)?a.filter(isO):[];if(!Array.isArray(a)){bad(at,a);delete w.sets[n];continue}if(f.length!==a.length){bad(at,a.filter(x=>!isO(x)));w.sets[n]=f}for(const x of f){num(x,"kg",at);num(x,"reps",at)}}}}}
+ for(const k of["body","waist"])for(const d in o[k])if(!isDate(d)){bad(k+"."+d,o[k][d]);delete o[k][d]}else{num(o[k],d,k+"."+d);if(o[k][d]==null)delete o[k][d]}
+ for(const d in o.checks){const c=o.checks[d];if(c==null)continue;if(!isO(c)){bad("checks."+d,c);delete o.checks[d];continue}for(const k of["energy","hunger","sleep","mood"])num(c,k,k+"."+d);if(c.side!=null&&!Array.isArray(c.side)){bad("side."+d,c.side);delete c.side}}
  for(const k in o.mj)if(!isDate(k)||!isO(o.mj[k])){bad("mj."+k,o.mj[k]);delete o.mj[k]}else{num(o.mj[k],"dose","dose."+k);delete o.mj[k].date} // the date is the key
  num(o,"goal","goal");for(const e of o.log)num(e,"mult","mult."+e.id);
  {const f=o.foods.filter(x=>isO(x)&&typeof x.name==="string"&&x.id!=null);if(f.length!==o.foods.length){bad("foods",o.foods.filter(x=>!f.includes(x)));o.foods=f}}
@@ -667,12 +670,12 @@ function kitchenReview(data,said){
 }
 function guessMeal(){const h=new Date().getHours();return h<11?"Breakfast":h<15?"Lunch":h<18?"Snacks":"Dinner"}
 function editSheet(e){
-  const by=foodById(),f=e.foodId&&by[e.foodId],byQty=!!(f&&e.qty),mult=e.mult||1;
-  const items=!byQty&&Array.isArray(e.items)&&e.items.length?e.items.map(([id,q])=>[id,q]):null;
+  const by=foodById(),f=e.foodId&&by[e.foodId],byQty=!!(f&&e.qty!=null),mult=+e.mult>0?+e.mult:1; // an amount of 0 or less (possible before v30) opens empty, so it can be put right
+  const items=!byQty&&Array.isArray(e.items)&&e.items.some(([id])=>by[id])?e.items.map(([id,q])=>[id,q]):null; // none of its foods exist any more: keep its numbers, only the portion can change
   let base=e.base||Object.fromEntries(MK.map(k=>[k,(+e[k]||0)/mult]));
   const h=sheet("Edit entry",`<input id="eN" value="${esc(e.name)}" aria-label="Name">
     <label class="lbl">Meal<select id="eM">${MEALS.map(m=>`<option ${m===e.meal?"selected":""}>${m}</option>`).join("")}</select></label>
-    ${byQty?`<label class="lbl">Amount (${f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"s"})<input id="eQ" type="number" step="any" inputmode="decimal" value="${esc(e.qty)}"></label>`
+    ${byQty?`<label class="lbl">Amount (${f.unit==="g"?(f.id==="milk-lf"?"ml":"grams"):esc(f.serving)+"s"})<input id="eQ" type="number" step="any" inputmode="decimal" value="${+e.qty>0?+e.qty:""}"></label>`
       :`${items?`<h3 style="margin-top:12px">What was in it <span class="note" style="font-weight:400">(1 portion)</span></h3><div id="eiI"></div><div style="position:relative"><input id="eiQ" placeholder="+ Add an ingredient (search)" autocomplete="off" style="margin-top:8px"><div class="results" id="eiRes" hidden></div></div>`:""}<label class="lbl">Portion</label><div class="seg" id="eP">${[0.5,0.75,1,1.25,1.5,2].map(m=>`<button data-p="${m}" class="${m===mult?"on":""}">${m===0.5?"½":m===0.75?"¾":m===1.25?"1¼":m===1.5?"1½":m}×</button>`).join("")}</div><input id="eX" type="number" step="any" inputmode="decimal" value="${esc(mult)}" style="margin-top:8px" aria-label="Multiplier">`}
     <div class="preview" id="ePrev"></div>
     <button class="pri" id="eGo" style="width:100%">Save</button>
@@ -683,9 +686,11 @@ function editSheet(e){
     h.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{h.q("#eX").value=b.dataset.p;h.q("#eX").oninput()})}
   if(items)ingUI(h,"ei",items,()=>prev());
   prev();
-  h.q("#eGo").onclick=()=>{const v=calc();e.name=h.q("#eN").value.trim()||e.name;e.meal=h.q("#eM").value;Object.assign(e,v);
+  h.q("#eGo").onclick=()=>{if(!(+h.q(byQty?"#eQ":"#eX").value>0))return toast("Enter an amount above 0");
+    if(items){const no=items.find(([id,q])=>by[id]&&!(q>0));if(no)return toast(`Enter an amount for ${by[no[0]].name}, or tap × to remove it`,3000);if(!items.some(([id])=>by[id]))return toast("Add at least one ingredient, or delete the entry",3000)}
+    const v=calc();e.name=h.q("#eN").value.trim()||e.name;e.meal=h.q("#eM").value;Object.assign(e,v);
     if(items){const it=items.filter(([id,q])=>by[id]&&q>0);if(JSON.stringify(it)!==JSON.stringify(e.items)){e.items=it;e.changed=1;if(e.src!=="est")e.src=it.some(([id])=>by[id].src!=="label")?"mix":"label"}}
-    if(byQty){e.qty=+h.q("#eQ").value||0;e.qtyTxt=qtyText(f,e.qty)}else{const m=+h.q("#eX").value||0;e.qtyBase=e.qtyBase||e.qtyTxt;e.base=base;e.mult=m;e.qtyTxt=m===1?e.qtyBase:(/portion/.test(e.qtyBase)?portionTxt(m):e.qtyBase+" × "+r1(m))}
+    if(byQty){e.qty=+h.q("#eQ").value;e.qtyTxt=qtyText(f,e.qty);delete e.mult;delete e.base;delete e.qtyBase}else{const m=+h.q("#eX").value;e.qtyBase=e.qtyBase||e.qtyTxt;e.base=base;e.mult=m;e.qtyTxt=m===1?e.qtyBase:(/portion/.test(e.qtyBase)?portionTxt(m):e.qtyBase+" × "+r1(m))}
     save();dropOverlay(h);toast("Saved");render()};
   h.q("#eDel").onclick=()=>{const i=S.log.findIndex(x=>x.id===e.id);S.log=S.log.filter(x=>x.id!==e.id);save();dropOverlay(h);render();
     undoable("Deleted "+(e.name||"the entry"),()=>{if(S.log.some(x=>x.id===e.id))return;let r=e;if(e.plan!=null&&S.log.some(x=>x.date===e.date&&x.plan===e.plan)){const{plan,...o}=e;r=o} // the planned meal was logged again meanwhile: keep one link
@@ -868,23 +873,38 @@ function coach(){
   $("cCheck").querySelectorAll("[data-side]").forEach(b=>b.onclick=()=>{const v=b.dataset.side;cur_.side=cur_.side.includes(v)?cur_.side.filter(x=>x!==v):[...cur_.side,v];b.classList.toggle("on");ckSave()});
   ["ckWhere","ckNote"].forEach(id=>{$(id).addEventListener("input",ckSave);$(id).addEventListener("change",ckSave)});
   mjCard();
-  const ch=S.chat,has=!!hasAI(),t=iso(new Date()),rv=S.review&&S.review.d===t?S.review:null,stale=rv&&rv.sig!==reviewSig();
-  if(has&&!rv&&!reviewBusy&&!reviewFailed)makeReview();
-  $("cCoach").innerHTML=`<div class="askh"><h2>Claude coach</h2>${rv&&!reviewBusy?`<button class="sm ${stale?"pri":""}" id="rvUpd">${stale?"Update":"Refresh"}</button>`:""}</div>
-  ${has?"":`<p class="note" style="margin-top:0">Connect Claude in More → Claude to get your status review.</p>`}
-  ${reviewBusy?'<div class="review"><span class="spin sm"></span> Reviewing your logs…</div>':rv?`<div class="review">${md(rv.text)}</div><p class="note">${stale?"You've logged more since this review. Tap Update.":"Based on your logs, check-ins and kitchen up to "+new Date(rv.at).toTimeString().slice(0,5)+"."}</p>`:has&&reviewFailed?'<p class="note">The review didn\'t load. <button class="linkb" id="rvRetry">Try again</button></p>':""}
-  ${ch&&ch.view.length?`<div class="askh" style="margin-top:12px"><h3 style="margin:0">Your chat</h3><button class="linkb" id="coNew">Clear</button></div>`:""}
-  <div class="chat" id="coChat">${ch?ch.view.map(m=>`<div class="${m.role==="user"?"u":"a"}">${m.role==="user"?esc(m.text):md(m.text)}</div>`).join(""):""}${coachBusy?'<div class="a"><span class="spin sm"></span> Claude is thinking…</div>':""}</div>
-  <div class="fixrow"><textarea id="coQ" rows="2" placeholder="Tell Claude anything: pain, tiredness, what you ate or bought, or ask a question"></textarea>${canVoice()?'<button id="coMic" aria-label="Speak">🎤</button>':""}<button class="pri" id="coGo">Send</button></div>
+  coachCard();
+}
+// Claude's card on its own, so a review or an answer that arrives redraws only the part above the question box. The box itself is made once and never redrawn:
+// what you are typing, the cursor and the keyboard stay, also on another tab.
+const DRAFT="fueltrain-draft";
+function coachCard(){
+  const ch=S.chat,has=!!hasAI(),t=iso(new Date()),rv=S.review&&S.review.d===t?S.review:null,stale=rv&&/^2:/.test(rv.sig)&&rv.sig!==reviewSig(); // a review from before v30 has another kind of signature: not comparable
+  if(has&&!rv&&!reviewBusy&&!reviewFailed)return void makeReview();
+  if(!$("coQ")){
+    $("cCoach").innerHTML=`<div id="coTop"></div>
+  <div class="fixrow"><textarea id="coQ" rows="2" placeholder="Tell Claude anything: pain, tiredness, what you ate or bought, or ask a question"></textarea><button id="coMic" aria-label="Speak">🎤</button><button class="pri" id="coGo">Send</button></div>
   <p class="note"><button class="linkb" id="coSend">Send your week to the Claude app</button></p>`;
-  $("coGo").onclick=()=>{const q=$("coQ").value.trim();if(!q)return;coachAsk(q,{})};
-  if($("coMic"))$("coMic").onclick=async()=>{if(!hasAI())return needKey();const q=await listen("Tell Claude");if(q)coachAsk(q,{})};
-  if($("coNew"))$("coNew").onclick=()=>{S.chat=null;save();render()};
+    const box=$("coQ");box.value=lsTake(DRAFT)||"";
+    $("coGo").onclick=()=>{const q=box.value.trim();if(!q)return;if(hasAI()&&!coachBusy){vkClose();box.value="";box.blur()}coachAsk(q,{})};
+    $("coMic").onclick=async()=>{if(!hasAI())return needKey();const q=await listen("Tell Claude");if(q)coachAsk(q,{})};
+    $("coSend").onclick=()=>sendWeek();
+  }
+  $("coMic").hidden=!canVoice();
+  const ae=vkEl||document.activeElement,at=ae&&ae.isConnected&&ae.matches(TXT)?ae:null,y=at?at.getBoundingClientRect().top:0;
+  $("coTop").innerHTML=`<div class="askh"><h2>Claude coach</h2>${rv&&!reviewBusy?`<button class="sm ${stale?"pri":""}" id="rvUpd">${stale?"Update":"Refresh"}</button>`:""}</div>
+  ${has?"":`<p class="note" style="margin-top:0">Connect Claude in More → Claude to get your status review.</p>`}
+  ${reviewBusy?'<div class="review"><span class="spin sm"></span> Reviewing your logs…</div>':rv?`<div class="review">${md(rv.text)}</div><p class="note">${stale?"Your log has changed since this review. Tap Update.":"Based on your logs, check-ins and kitchen up to "+new Date(rv.at).toTimeString().slice(0,5)+"."}</p>`:has&&reviewFailed?'<p class="note">The review didn\'t load. <button class="linkb" id="rvRetry">Try again</button></p>':""}
+  ${ch&&ch.view.length?`<div class="askh" style="margin-top:12px"><h3 style="margin:0">Your chat</h3><button class="linkb" id="coNew">Clear</button></div>`:""}
+  <div class="chat" id="coChat">${ch?ch.view.map(m=>`<div class="${m.role==="user"?"u":"a"}">${m.role==="user"?esc(m.text):md(m.text)}</div>`).join(""):""}${coachBusy?'<div class="a"><span class="spin sm"></span> Claude is thinking…</div>':""}</div>`;
+  if($("coNew"))$("coNew").onclick=()=>{S.chat=null;save();coachCard()};
   if($("rvUpd"))$("rvUpd").onclick=()=>makeReview();
   if($("rvRetry"))$("rvRetry").onclick=()=>{reviewFailed=false;makeReview()};
-  $("coSend").onclick=()=>sendWeek();
+  if(at)return scrollBy(0,at.getBoundingClientRect().top-y); // the text box you are in stays where it was on the screen
   const cc=$("coChat");if(cc.lastElementChild&&(coachBusy||ch))cc.lastElementChild.scrollIntoView({block:"nearest"});
 }
+// A reload (a new release, or Check for updates) keeps the question you haven't sent.
+addEventListener("pagehide",()=>{const b=$("coQ");try{b&&b.value.trim()?sessionStorage.setItem(DRAFT,JSON.stringify(b.value)):b&&sessionStorage.removeItem(DRAFT)}catch(e){}});
 /* ---------- Mounjaro log ---------- */
 const MJ_DOSES=[2.5,5,7.5,10,12.5,15],MJ_SITES=["Stomach, left","Stomach, right","Thigh, left","Thigh, right","Arm, left","Arm, right"];
 const mjDoses=()=>Object.entries(S.mj||{}).map(([date,x])=>({date,...x})).sort((a,b)=>a.date<b.date?-1:1);
@@ -933,35 +953,39 @@ const COACH_SYS=`You are my personal nutrition and training coach inside my Fuel
 - Plain text with simple "- " bullets and **bold**; no tables.`;
 /* status review: short, made once a day when Coach opens, and again on request after new logs */
 let reviewBusy=false,reviewFailed=false;
-function reviewSig(){const t=iso(new Date());return JSON.stringify([[t,addDays(t,-1),addDays(t,-2)].map(d=>[entries(d).length,Object.values(S.works).filter(w=>w.date===d&&w.done).length,(S.checks[d]||{}).ts||0,S.body[d]??null,dayO(d).steps??null]),(S.kitchen||{}).at||0])}
+// Has anything Claude is told changed? Made from the facts themselves (last 3 days, injections, kitchen), so an edit, a delete, a waist or an injection counts too. Kept short: it is saved with the log.
+const hash=s=>{let a=5381,b=52711;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a,33)^c;b=Math.imul(b,31)^c}return(a>>>0).toString(36)+"."+(b>>>0).toString(36)};
+function reviewSig(){const t=iso(new Date());return"2:"+hash(JSON.stringify([[t,addDays(t,-1),addDays(t,-2)].map(dayFacts),mjDoses().slice(-6).map(x=>[x.date,x.dose]),(S.kitchen||{}).at||0]))}
 const REVIEW_Q=`Give me my status review. Keep it under 110 words: 3–5 short bullets, no intro and no sign-off.
 Cover: how completely I've logged the last few days (say plainly if today or yesterday look unlogged), food against my targets (calories, protein), training done against the plan, anything in my check-ins (pain, tiredness, sleep, side effects) and what to change because of it, and my kitchen (what to use up, or what's missing for the coming days) if I've listed it.
 Bold the single most important thing to do next.`;
 async function makeReview(){
-  if(reviewBusy||!hasAI())return;reviewBusy=true;reviewFailed=false;if(tab==="coach")render();
+  if(reviewBusy||!hasAI())return;reviewBusy=true;reviewFailed=false;if(tab==="coach")coachCard();
   try{const sig=reviewSig(),{text}=await claude({system:COACH_SYS,messages:[{role:"user",content:`${coachContext(4)}\n\nMY REQUEST: ${REVIEW_Q}`}],effort:"medium",max:8000});
     S.review={d:iso(new Date()),sig,text,at:Date.now()};save()}
   catch(e){reviewFailed=true;if(e&&e.message!=="nokey")toast(e.message,3500)}
-  finally{reviewBusy=false;if(tab==="coach")render()}}
+  finally{reviewBusy=false;if(tab==="coach")coachCard()}}
 async function coachAsk(q,{fresh,days}){
   if(!hasAI())return needKey();
   if(coachBusy)return toast("Claude is still answering");
   if(fresh||!S.chat)S.chat={msgs:[],view:[]};
   const rv=S.review&&S.review.d===iso(new Date())?S.review.text:"";
   // A chat can run for days: when something was logged (or the day changed) since the last answer, send the newer log along.
-  const first=!S.chat.msgs.length,sig=reviewSig(),t=iso(new Date());
+  const c=S.chat,first=!c.msgs.length,sig=reviewSig(),t=iso(new Date()); // c: this chat, also if you clear it while Claude answers
   const content=first?`${coachContext(days||7)}${rv?`\n\nYOUR STATUS REVIEW FROM EARLIER TODAY:\n${rv}`:""}\n\nWHAT I SAY: ${q}`
-    :S.chat.sig!==sig?`MY LOG HAS CHANGED since my last message. Where it differs from what I sent before, use this:\n${coachContext(S.chat.d===t?3:7)}\n\nWHAT I SAY: ${q}`:q;
-  S.chat.msgs.push({role:"user",content});S.chat.view.push({role:"user",text:q});coachBusy=true;
+    :c.sig!==sig?`MY LOG HAS CHANGED since my last message. Where it differs from what I sent before, use this:\n${coachContext(c.d===t?3:7)}\n\nWHAT I SAY: ${q}`:q;
+  c.msgs.push({role:"user",content});c.view.push({role:"user",text:q});coachBusy=true;
   if(tab!=="coach")go("coach");else render();
   // Only the text of earlier answers is kept: Claude's private thinking is tied to one exact prompt, model and account, so resending it could fail after an app update.
-  const plain=c=>typeof c==="string"?c:(c||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
-  try{const{text}=await claude({system:COACH_SYS,messages:S.chat.msgs.map(m=>({role:m.role,content:plain(m.content)})).filter(m=>m.content),effort:"medium",cache:true});
+  const plain=x=>typeof x==="string"?x:(x||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
+  try{const{text}=await claude({system:COACH_SYS,messages:c.msgs.map(m=>({role:m.role,content:plain(m.content)})).filter(m=>m.content),effort:"medium",cache:true});
     if(!text)throw new Error("Claude sent an empty answer. Try again.");
-    S.chat.msgs.push({role:"assistant",content:text});S.chat.sig=sig;S.chat.d=t;S.chat.view.push({role:"assistant",text})}
-  catch(e){S.chat.msgs.pop();S.chat.view.pop();if(!S.chat.msgs.length)S.chat=null;aiError(e)}
-  finally{coachBusy=false;save();if(tab==="coach")render()}
+    c.msgs.push({role:"assistant",content:text});c.sig=sig;c.d=t;c.view.push({role:"assistant",text})}
+  catch(e){c.msgs.pop();c.view.pop();if(S.chat===c){if(!c.msgs.length)S.chat=null;unsent(q)}aiError(e)}
+  finally{coachBusy=false;save();if(tab==="coach")coachCard()}
 }
+// No answer (no signal, or you stopped it): the question goes back in the box, above anything you typed meanwhile.
+function unsent(q){const b=$("coQ");if(!b)return;if(vkEl===b)vkClose();b.value=b.value.trim()?q+"\n"+b.value:q}
 async function sendWeek(){
   const text=coachContext(7).replace(/^/,"Here is my last week from my Fuel & Train app. Please review it and give me specific advice.\n\n");
   try{if(navigator.share){await navigator.share({title:"My week",text});return}}catch(e){if(e&&e.name==="AbortError")return}

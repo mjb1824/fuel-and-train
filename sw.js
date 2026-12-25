@@ -1,4 +1,4 @@
-const V="ft-v28";
+const V="ft-v30";
 const FILES=["./","index.html","app.js","data.js","quotes.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png","vendor/zxing.min.js"];
 const SHELL=new Set(FILES.map(f=>new URL(f,self.registration.scope).pathname));
 // cache:"reload" skips the browser's own cache, so a release never stores a stale file.

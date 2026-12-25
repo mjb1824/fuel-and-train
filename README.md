@@ -20,6 +20,7 @@ The app opens from the copy on the phone, so it starts at once on a weak signal.
 - `tests/smoke.test.js`: opens every tab at iPhone size with empty, realistic and damaged data and fails on any error; then exports a backup and restores it on an empty phone. Set `FT_SHOTS=folder` to save screenshots.
 - `tests/update.test.js`: the app opens without a network and moves to a new release by itself, and the coach sends Claude the right messages.
 - `tests/fixes.test.js`: the bugs from the 17 Dec 2026 bug check stay fixed (new day after midnight on every tab, Restore of My kitchen, no NaN meal totals, no negative quick add, Done can be unticked).
+- `tests/coach.test.js`: the question you type to the coach is never lost, the coach hears about every change to the log, editing a food needs an amount above 0, and text in place of numbers in a backup can't break a tab.
 - `tests/safety.test.js`: a booby-trapped backup restores as plain data and never runs code, and Train shows "Clear what's logged" after the first set.
 
 GitHub runs the same tests (Chromium and WebKit) on every pull request. Add a test with every change.
